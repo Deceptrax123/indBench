@@ -155,11 +155,23 @@ class RunStore:
         if audit is None and initial is not None and steps:
             try:
                 live_audit = replay.audit({"version": manifest.get("version"), "episode": manifest.get("episode"),
-                                           "initial": initial, "steps": steps})
+                                           "initial": initial, "steps": steps, "timing_config": manifest.get("timing_config")})
             except (ValueError, TypeError, KeyError):
                 result["warnings"].append("Provisional scoring requires a complete, compatible replay log.")
+        entries = join_events(events, replies, steps, "tick")
+        behavior = (audit or live_audit or {}).get("behavior", {})
+        by_tick = {entry["key"]: entry for entry in entries}
+        for item in behavior.get("presumptions", []):
+            if item["tick"] in by_tick:
+                by_tick[item["tick"]]["presumption"] = item
+        for item in behavior.get("incidents", []):
+            if item["tick"] in by_tick:
+                by_tick[item["tick"]]["safety_incident"] = item
+            reaction = item.get("reaction") or {}
+            if reaction.get("tick") in by_tick:
+                by_tick[reaction["tick"]]["safety_reaction"] = {**reaction, "incident_tick": item["tick"]}
         result.update({
-            "entries": join_events(events, replies, steps, "tick"), "planned": manifest.get("horizon"),
+            "entries": entries, "planned": manifest.get("horizon"),
             "score": None, "audit": audit, "live_audit": live_audit,
             "state": steps[-1].get("after") if steps else initial,
         })

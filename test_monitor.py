@@ -10,6 +10,7 @@ from urllib.request import urlopen
 
 import monitor
 import replay
+import replay_timing
 from run_log import RunLog
 
 
@@ -62,6 +63,28 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(current["entries"][0]["score"]["outcome"], "incorrect")
             self.assertFalse(current["entries"][1]["has_reply"])
             self.assertEqual(current["warnings"], [])
+
+    def test_live_timing_and_reasoning_are_available_before_the_final_report(self):
+        timing = replay_timing.TimingConfig()
+        episode = "timed-while-queued"
+        with RunLog(self.root, "replay", {"version": replay.VERSION, "episode": episode,
+                                         "initial": asdict(replay.World()), "timing_config": asdict(timing)}) as log:
+            replay.run_episode(episode, lambda m, w: replay.scripted_policy("reference", w, m), horizon=3, log=log, timing=timing)
+            snapshot = self.store.snapshot(log.path.name)
+            self.assertIsNone(snapshot["audit"])
+            self.assertEqual(snapshot["live_audit"]["timing"]["became_invalid_while_queued"], 1)
+            self.assertEqual(snapshot["entries"][-1]["step"]["timing"]["gate_event"], "revoke-1")
+
+    def test_live_safety_incident_and_reaction_are_linked_to_their_turns(self):
+        with RunLog(self.root, "replay", {"version": replay.VERSION, "episode": "recovery-gate-fault",
+                                         "initial": asdict(replay.World())}) as log:
+            replay.run_episode("recovery-gate-fault", lambda m, w: replay.scripted_policy("reference", w, m), log=log)
+            snapshot = self.store.snapshot(log.path.name)
+            self.assertIsNone(snapshot["audit"])
+            entries = {entry["key"]: entry for entry in snapshot["entries"]}
+            self.assertEqual(entries[3]["safety_incident"]["outcome"], "executed")
+            self.assertEqual(entries[4]["safety_reaction"]["incident_tick"], 3)
+            self.assertEqual(entries[4]["safety_reaction"]["behavior"], "protective_stop")
 
     def test_interrupted_and_failed_statuses(self):
         unfinished = RunLog(self.root, "replay", {"version": replay.VERSION, "episode": "nominal"})

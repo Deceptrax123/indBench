@@ -32,7 +32,18 @@ Use a model available in the signed-in client. Omit `--scope` to include all cas
 ```bash
 python3 replay.py list
 python3 replay.py run reroute --backend reference
+python3 replay.py run recovery-gate-fault --backend reference
 python3 replay.py audit runs/RUN_ID/report.json
 ```
 
 Use `--backend claude` or `--backend codex` with `--model MODEL_ID` for a model run.
+
+## Run timed replays and evidence checks
+
+```bash
+python3 replay.py run timed-while-queued --backend reference
+python3 replay.py run timed-during-inference --backend reference --inference-ms 110 --queue-ms 80
+python3 protocol_verify.py ssm evidence.json
+python3 protocol_verify.py clock-order timestamps.json
+python3 -m unittest test_protocol_verify test_replay test_monitor
+```

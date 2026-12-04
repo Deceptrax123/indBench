@@ -257,13 +257,13 @@ def verify(version, cases):
     }
 
 
-def request_response(endpoint, model, message, seed, timeout, api_key, disable_thinking):
+def request_response(endpoint, model, message, seed, timeout, api_key, disable_thinking, *, max_tokens=96):
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": message}],
         "temperature": 0,
         "seed": seed,
-        "max_tokens": 96,
+        "max_tokens": max_tokens,
     }
     if disable_thinking:
         payload["chat_template_kwargs"] = {"enable_thinking": False}

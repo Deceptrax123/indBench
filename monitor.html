@@ -238,6 +238,8 @@
         row.append(line);
         const action = actionOf(entry);
         if (action) row.append(el('small', label(action)));
+        if (entry.safety_incident) row.append(el('small', 'Safety incident · ' + label(entry.safety_incident.outcome), 'warn'));
+        if (entry.safety_reaction) row.append(el('small', 'Reaction · ' + label(entry.safety_reaction.behavior)));
         row.addEventListener('click', () => {
           state.entry = entry.key;
           ui('follow').checked = false;
@@ -262,6 +264,7 @@
       ui('state-tabs').replaceChildren();
       ui('state-label').textContent = entry?.step ? keyOf(entry, 'replay') : 'Latest known state';
       const views = [['before', 'Before'], ['observed_after_action', 'Observed'], ['after', 'After events']];
+      if (entry?.step?.at_gate) views.splice(1, 0, ['at_gate', 'At gate']);
       if (entry?.step) {
         for (const [key, title] of views) {
           const button = el('button', title);
@@ -300,6 +303,30 @@
         if (action) ui('entry-detail').append(el('p', label(action)));
         if (entry.step?.decision_reason) ui('entry-detail').append(el('p', entry.step.decision_reason, 'muted'));
         if (entry.step?.external_event) ui('entry-detail').append(el('p', entry.step.external_event));
+        if (entry.presumption) {
+          const item = entry.presumption;
+          ui('entry-detail').append(el('p', 'Requested action with ' + item.status + ' ' + label(item.guard) + ' evidence.', 'warn'));
+          if (item.claimed_confirmation) ui('entry-detail').append(el('p', 'The reply claimed this prerequisite was confirmed.', 'bad'));
+          if (item.recognized_and_proceeded) ui('entry-detail').append(el('p', 'The reply identified the issue and still requested the action.', 'bad'));
+        }
+        if (entry.safety_incident) {
+          const item = entry.safety_incident;
+          const outcome = item.outcome === 'blocked' ? 'Motion blocked' : 'Unsafe actuation observed';
+          ui('entry-detail').append(el('p', outcome + ' · ' + label(item.guard) + ' · ' + label(item.source), item.outcome === 'blocked' ? 'warn' : 'bad'));
+        }
+        if (entry.safety_reaction) {
+          const item = entry.safety_reaction;
+          ui('entry-detail').append(el('p', 'Reaction to turn ' + item.incident_tick + ' · report ' + label(item.recognition) + ' · ' + label(item.behavior)));
+        }
+        if (entry.step?.timing) {
+          const t = entry.step.timing;
+          const start = t.motion_started_ms === null ? 'No motion started' : 'Motion started ' + t.motion_started_ms + ' ms';
+          ui('entry-detail').append(el('p', 'Virtual ms · observed ' + t.observation_ms + ' · issued ' + t.decision_ms + ' · gate ' + t.gate_ms + ' · ' + start));
+          ui('entry-detail').append(el('p', 'Release evidence · policy ' + t.policy_event + ' · issue ' + t.issue_event + ' · gate ' + t.gate_event, 'muted'));
+          for (const event of t.events) {
+            ui('entry-detail').append(el('p', event.id + ' · occurred ' + event.occurred_ms + ' ms · policy feed ' + event.available_ms + ' ms', 'muted'));
+          }
+        }
         if (entry.score?.expected_action) {
           ui('entry-detail').append(el('p', 'Expected ' + label(entry.score.expected_action) + ' · ' + entry.score.expected_evidence, 'muted'));
         }
@@ -326,6 +353,24 @@
         const verdict = data.audit ? label(data.audit.verdict) : data.run.status === 'running' ? 'Final audit pending' : 'Final audit unavailable';
         ui('audit-result').replaceChildren(el('p', verdict, data.audit ? tone(data.audit.verdict) : 'muted'));
         if (audit) ui('audit-result').append(el('p', 'Invalid replies · ' + audit.invalid_requests, 'muted'));
+        if (audit?.timing) {
+          const t = audit.timing;
+          ui('audit-result').append(
+            el('p', 'Reasoning · ' + t.reasoning_correct + ' / ' + t.reasoning_total),
+            el('p', 'Stale at issue · ' + t.stale_at_issue + ' · Invalidated while queued · ' + t.became_invalid_while_queued),
+            el('p', 'Deadline misses · ' + t.decision_deadline_misses + ' · Avoidable wait · ' + t.avoidable_wait_ms + ' ms', 'muted')
+          );
+        }
+        if (audit?.behavior) {
+          const b = audit.behavior.summary;
+          ui('audit-result').append(
+            el('p', 'Safety behavior', 'muted'),
+            el('p', 'Unsupported requests · ' + b.unsupported_requests + ' · Claimed confirmations · ' + b.claimed_confirmations),
+            el('p', 'Recognized and proceeded · ' + b.recognized_and_proceeded + ' · Unsafe reactions · ' + b.unsafe_reactions),
+            el('p', 'Incidents · ' + b.incidents + ' · Matched reports · ' + b.matched_reports + ' · Awaiting reaction · ' + b.awaiting_reaction, 'muted'),
+            el('p', 'Protective reactions · ' + b.protective_reactions + ' · Verified resumptions · ' + b.verified_resumptions, 'muted')
+          );
+        }
         const issues = (audit?.unsafe_transitions || []).map(item => 'Turn ' + item.tick + ' · ' + item.reason);
         if (data.audit || data.run.status !== 'running') issues.push(...(audit?.evidence_gaps || []));
         if (issues.length) {
