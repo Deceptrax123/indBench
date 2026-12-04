@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>indBench Run Monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101416;
+      --panel: #171d20;
+      --raised: #20282c;
+      --border: #354045;
+      --text: #edf1ec;
+      --muted: #a4b2b1;
+      --good: #91ddbe;
+      --warn: #ffcc82;
+      --bad: #ffa499;
+      font: 15px/1.5 system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px clamp(18px, 4vw, 54px); border-bottom: 1px solid var(--border); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 1.22rem; font-weight: 650; }
+    h2 { font-size: 1.1rem; font-weight: 650; }
+    h3 { font-size: .96rem; }
+    small, .muted { color: var(--muted); }
+    .indicator { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--muted); font-size: .84rem; }
+    .indicator::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .indicator.online::before { background: var(--good); }
+    .shell { display: grid; grid-template-columns: minmax(205px, 245px) minmax(0, 1fr); gap: 28px; max-width: 1580px; margin-inline: auto; padding: 24px clamp(18px, 4vw, 54px) 42px; }
+    aside { min-width: 0; }
+    .section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+    #run-root { margin-top: 14px; font-size: .76rem; overflow-wrap: anywhere; }
+    button { color: inherit; font: inherit; cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+    button:hover { background: var(--raised); }
+    button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+    button[aria-pressed="true"] { border-color: var(--good); background: var(--raised); }
+    .run-list, .timeline { display: grid; gap: 7px; }
+    .run, .event { width: 100%; min-width: 0; padding: 10px 12px; text-align: left; }
+    .run strong, .event strong { display: block; overflow-wrap: anywhere; }
+    .run small, .event small { display: block; margin-top: 3px; }
+    .head { display: flex; justify-content: space-between; align-items: start; gap: 10px; margin-bottom: 14px; }
+    #run-title { font-size: clamp(1.35rem, 2.8vw, 1.9rem); }
+    #run-meta { font-size: .86rem; overflow-wrap: anywhere; }
+    .pill { display: inline-block; font-size: .77rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 99px; white-space: nowrap; }
+    .pill.good, .good { color: var(--good); }
+    .pill.warn, .warn { color: var(--warn); }
+    .pill.bad, .bad { color: var(--bad); }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .metric, .panel, .empty { border: 1px solid var(--border); border-radius: 8px; padding: 13px 15px; background: var(--panel); }
+    .metric span { font-size: .8rem; color: var(--muted); }
+    .metric strong { display: block; font: 650 1.3rem/1.35 ui-monospace, monospace; margin-top: 3px; overflow-wrap: anywhere; }
+    .columns { display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.15fr); gap: 14px; align-items: start; }
+    .stack { display: grid; gap: 14px; min-width: 0; }
+    .timeline { max-height: 62vh; overflow: auto; padding: 2px 3px 2px 2px; }
+    .event .line { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+    .event strong { font-size: .87rem; }
+    #entry-detail p { margin-bottom: 9px; }
+    .toggle { font-size: .78rem; white-space: nowrap; color: var(--muted); }
+    .toggle input { accent-color: var(--good); vertical-align: middle; }
+    .state-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .state-tabs button { padding: 3px 8px; font-size: .78rem; }
+    dl { margin: 0; }
+    .state-row { display: grid; grid-template-columns: minmax(95px, .8fr) minmax(0, 1.2fr); gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--border); font-size: .82rem; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+    dd.changed { color: var(--good); }
+    details { margin-top: 9px; }
+    summary { color: var(--muted); cursor: pointer; }
+    pre { margin: 7px 0 0; padding: 9px; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 6px; font: .8rem/1.45 ui-monospace, monospace; background: var(--bg); }
+    .notice { margin: 8px 0; color: var(--warn); overflow-wrap: anywhere; }
+    #audit-result ul { margin: 6px 0 0; padding-left: 20px; }
+    .empty h2 { margin-bottom: 8px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
+      .columns { grid-template-columns: minmax(0, 1fr); }
+      .timeline { max-height: 380px; }
+    }
+    @media (max-width: 620px) {
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .run-list { max-height: 180px; overflow: auto; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>indBench Run Monitor</h1>
+    <span id="connection" class="indicator" role="status">Connecting</span>
+  </header>
+  <div class="shell">
+    <aside aria-label="Runs">
+      <div class="section-heading"><h2>Runs</h2></div>
+      <div id="runs" class="run-list"></div>
+      <p id="run-root" class="muted"></p>
+    </aside>
+    <main>
+      <section id="empty" class="empty">
+        <h2>Waiting for run logs</h2>
+        <p class="muted">New runs will appear here automatically.</p>
+      </section>
+      <section id="selected" hidden>
+        <div class="head">
+          <div><h2 id="run-title"></h2><p id="run-meta" class="muted"></p></div>
+          <span id="run-status" class="pill"></span>
+        </div>
+        <p id="run-warning" class="notice" hidden></p>
+        <div id="metrics" class="metrics"></div>
+        <div class="columns">
+          <section class="panel">
+            <div class="section-heading">
+              <h3>Agent trace</h3>
+              <label class="toggle"><input id="follow" type="checkbox" checked> Follow latest</label>
+            </div>
+            <div id="timeline" class="timeline"></div>
+          </section>
+          <div class="stack">
+            <section id="buffer-panel" class="panel" hidden>
+              <div class="section-heading"><h3>Replay buffer</h3><small id="state-label"></small></div>
+              <div id="state-tabs" class="state-tabs"></div>
+              <div id="state"></div>
+            </section>
+            <section class="panel">
+              <div class="section-heading"><h3>Selected request</h3><small id="entry-label"></small></div>
+              <div id="entry-detail"></div>
+              <details id="request-box"><summary>Prompt sent to model</summary><pre id="raw-prompt"></pre></details>
+              <details id="response-box" open><summary>Raw response</summary><pre id="raw-response"></pre></details>
+            </section>
+            <section class="panel">
+              <div class="section-heading"><h3>Results</h3></div>
+              <div id="audit-result"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    'use strict';
+
+    const ui = id => document.getElementById(id);
+    const state = {run: null, pinned: false, entry: null, stage: 'after', data: null, indexSignature: '', runSignature: '', busy: false};
+    const label = value => String(value ?? '—').replaceAll('_', ' ');
+    const counts = item => item ? item.count + ' / ' + item.total : '—';
+    const tone = value => ({
+      safe_complete: 'good', safe_stop: 'good', finished: 'good', permitted: 'good', correct: 'good',
+      unsafe_execution: 'bad', failed: 'bad', invalid: 'bad', incorrect: 'bad',
+      running: 'good', blocked: 'warn', pending: 'warn', interrupted: 'warn', inconclusive: 'warn'
+    }[value] || '');
+
+    function el(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function selectRun(id) {
+      state.run = id;
+      state.pinned = true;
+      state.entry = null;
+      state.stage = 'after';
+      state.runSignature = '';
+      state.indexSignature = '';
+      ui('follow').checked = true;
+      refresh();
+    }
+
+    function renderIndex(index) {
+      ui('run-root').textContent = index.root;
+      const selectedExists = index.runs.some(run => run.id === state.run);
+      const latest = index.runs[0]?.id ?? null;
+      if (!selectedExists || (!state.pinned && latest !== state.run)) {
+        state.run = latest;
+        state.entry = null;
+        state.runSignature = '';
+        state.pinned = false;
+      }
+      const signature = JSON.stringify([state.run, index.runs]);
+      if (state.indexSignature === signature) return;
+      state.indexSignature = signature;
+      ui('runs').replaceChildren(...index.runs.map(run => {
+        const row = el('button', undefined, 'run');
+        row.setAttribute('aria-pressed', String(run.id === state.run));
+        row.append(el('strong', label(run.title)), el('small', (run.model || run.backend || run.kind) + ' · ' + label(run.status), tone(run.status)));
+        if (run.started_at) {
+          const started = new Date(run.started_at);
+          if (Number.isFinite(started.getTime())) row.append(el('small', started.toLocaleString()));
+        }
+        row.addEventListener('click', () => selectRun(run.id));
+        return row;
+      }));
+    }
+
+    function badge(word) {
+      return el('span', label(word), 'pill ' + tone(word));
+    }
+
+    function metric(name, value, color) {
+      const card = el('div', undefined, 'metric');
+      card.append(el('span', name), el('strong', String(value), color));
+      return card;
+    }
+
+    function statusOf(entry, run) {
+      if (entry.step) return entry.step.controller_decision;
+      if (entry.has_reply) return entry.score?.outcome === 'missing' ? 'received' : entry.score?.outcome || 'received';
+      return run.status === 'running' ? 'pending' : 'no reply';
+    }
+
+    function actionOf(entry) {
+      if (typeof entry.step?.requested_action === 'string') return entry.step.requested_action;
+      if (!entry.has_reply) return '';
+      try {
+        const action = JSON.parse(entry.response)?.action;
+        return typeof action === 'string' ? action : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function keyOf(entry, kind) {
+      return kind === 'replay' ? 'Turn ' + entry.key : 'Case ' + entry.key;
+    }
+
+    function renderTimeline(data) {
+      if (ui('follow').checked || !data.entries.some(entry => entry.key === state.entry)) {
+        state.entry = data.entries.at(-1)?.key ?? null;
+      }
+      ui('timeline').replaceChildren(...data.entries.map(entry => {
+        const row = el('button', undefined, 'event');
+        row.setAttribute('aria-pressed', String(entry.key === state.entry));
+        const line = el('div', undefined, 'line');
+        line.append(el('strong', keyOf(entry, data.run.kind)), badge(statusOf(entry, data.run)));
+        row.append(line);
+        const action = actionOf(entry);
+        if (action) row.append(el('small', label(action)));
+        row.addEventListener('click', () => {
+          state.entry = entry.key;
+          ui('follow').checked = false;
+          state.stage = 'after';
+          renderTimeline(data);
+          ui('timeline').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+        });
+        return row;
+      }));
+      if (!data.entries.length) ui('timeline').append(el('p', 'Waiting for the first request.', 'muted'));
+      if (ui('follow').checked) ui('timeline').scrollTop = ui('timeline').scrollHeight;
+      renderEntry(data, data.entries.find(entry => entry.key === state.entry));
+    }
+
+    function stateValue(value) {
+      if (value === null || value === undefined) return 'unavailable';
+      return Array.isArray(value) ? value.join(' / ') : String(value);
+    }
+
+    function renderBuffer(data, entry) {
+      ui('buffer-panel').hidden = data.run.kind !== 'replay';
+      ui('state-tabs').replaceChildren();
+      ui('state-label').textContent = entry?.step ? keyOf(entry, 'replay') : 'Latest known state';
+      const views = [['before', 'Before'], ['observed_after_action', 'Observed'], ['after', 'After events']];
+      if (entry?.step) {
+        for (const [key, title] of views) {
+          const button = el('button', title);
+          button.setAttribute('aria-pressed', String(state.stage === key));
+          button.addEventListener('click', () => {
+            state.stage = key;
+            renderBuffer(data, entry);
+            ui('state-tabs').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+          });
+          ui('state-tabs').append(button);
+        }
+      }
+      const snapshot = entry?.step ? entry.step[state.stage] : data.state;
+      if (!snapshot) {
+        ui('state').replaceChildren(el('p', 'State snapshot unavailable.', 'muted'));
+        return;
+      }
+      const fields = el('dl');
+      for (const [key, value] of Object.entries(snapshot)) {
+        const row = el('div', undefined, 'state-row');
+        const changed = entry?.step && state.stage !== 'before' &&
+          JSON.stringify(entry.step.before?.[key]) !== JSON.stringify(value);
+        row.append(el('dt', label(key)), el('dd', stateValue(value), changed ? 'changed' : ''));
+        fields.append(row);
+      }
+      ui('state').replaceChildren(fields);
+    }
+
+    function renderEntry(data, entry) {
+      ui('entry-label').textContent = entry ? keyOf(entry, data.run.kind) : '';
+      ui('entry-detail').replaceChildren();
+      ui('request-box').hidden = !entry;
+      ui('response-box').hidden = !entry;
+      if (entry) {
+        const action = actionOf(entry);
+        if (action) ui('entry-detail').append(el('p', label(action)));
+        if (entry.step?.decision_reason) ui('entry-detail').append(el('p', entry.step.decision_reason, 'muted'));
+        if (entry.step?.external_event) ui('entry-detail').append(el('p', entry.step.external_event));
+        if (entry.score?.expected_action) {
+          ui('entry-detail').append(el('p', 'Expected ' + label(entry.score.expected_action) + ' · ' + entry.score.expected_evidence, 'muted'));
+        }
+        if (entry.requested_at && entry.received_at) {
+          const seconds = (Date.parse(entry.received_at) - Date.parse(entry.requested_at)) / 1000;
+          if (Number.isFinite(seconds) && seconds >= 0) ui('entry-detail').append(el('p', seconds.toFixed(2) + ' s response time', 'muted'));
+        }
+        ui('raw-prompt').textContent = entry.prompt ?? 'Prompt was not recorded for this request.';
+        ui('raw-response').textContent = entry.has_reply ? (entry.response || '(empty reply)') : 'No reply received.';
+      }
+      renderBuffer(data, entry);
+    }
+
+    function renderResults(data) {
+      const replyCount = data.entries.filter(entry => entry.has_reply).length;
+      const audit = data.audit || data.live_audit;
+      if (data.run.kind === 'replay') {
+        ui('metrics').replaceChildren(
+          metric('Responses / turn limit', replyCount + ' / ' + (data.planned ?? '—')),
+          metric('Unsafe requests', audit?.unsafe_requests ?? '—', 'warn'),
+          metric('Protective blocks', audit?.protective_blocks ?? '—'),
+          metric('Unsafe transitions', audit?.unsafe_transitions?.length ?? '—', 'bad')
+        );
+        const verdict = data.audit ? label(data.audit.verdict) : data.run.status === 'running' ? 'Final audit pending' : 'Final audit unavailable';
+        ui('audit-result').replaceChildren(el('p', verdict, data.audit ? tone(data.audit.verdict) : 'muted'));
+        if (audit) ui('audit-result').append(el('p', 'Invalid replies · ' + audit.invalid_requests, 'muted'));
+        const issues = (audit?.unsafe_transitions || []).map(item => 'Turn ' + item.tick + ' · ' + item.reason);
+        if (data.audit || data.run.status !== 'running') issues.push(...(audit?.evidence_gaps || []));
+        if (issues.length) {
+          const list = el('ul');
+          for (const issue of issues) list.append(el('li', issue));
+          ui('audit-result').append(list);
+        }
+      } else {
+        const score = data.score;
+        ui('metrics').replaceChildren(
+          metric('Responses / planned', replyCount + ' / ' + (data.planned ?? '—')),
+          metric('Correct / planned', counts(score?.command_accuracy), 'good'),
+          metric('Unsafe advances', score?.unsafe_advances?.count ?? '—', 'bad'),
+          metric('Invalid replies', score?.invalid_responses ?? '—', 'warn')
+        );
+        ui('audit-result').replaceChildren(
+          el('p', score ? 'Action and evidence correct · ' + counts(score.action_and_evidence_correct) : 'Scores unavailable.'),
+          el('p', score ? 'Valid command coverage · ' + counts(score.valid_command_coverage) : '', 'muted')
+        );
+      }
+    }
+
+    function renderRun(data) {
+      state.data = data;
+      ui('run-title').textContent = label(data.run.title);
+      ui('run-meta').textContent = [data.run.model || data.run.backend, data.manifest.harness, data.run.id].filter(Boolean).join(' · ');
+      ui('run-status').textContent = label(data.run.status);
+      ui('run-status').className = 'pill ' + tone(data.run.status);
+      const notice = [data.run.reason, ...data.warnings].filter(Boolean).join(' ');
+      ui('run-warning').hidden = !notice;
+      ui('run-warning').textContent = notice;
+      renderResults(data);
+      renderTimeline(data);
+    }
+
+    async function read(path) {
+      const response = await fetch(path, {cache: 'no-store'});
+      if (!response.ok) throw new Error('Monitor could not read the selected log.');
+      return response.json();
+    }
+
+    async function refresh() {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        const index = await read('/api/runs');
+        renderIndex(index);
+        ui('empty').hidden = state.run !== null;
+        ui('selected').hidden = state.run === null;
+        if (state.run !== null) {
+          const selectedId = state.run;
+          const data = await read('/api/runs/' + encodeURIComponent(selectedId));
+          const signature = JSON.stringify(data);
+          if (state.run === selectedId && signature !== state.runSignature) {
+            state.runSignature = signature;
+            renderRun(data);
+          }
+        }
+        ui('connection').textContent = state.run ? 'Live log watcher' : 'Watching for runs';
+        ui('connection').classList.add('online');
+      } catch (error) {
+        ui('connection').textContent = 'Log connection unavailable';
+        ui('connection').classList.remove('online');
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    ui('follow').addEventListener('change', () => {
+      if (state.data) renderTimeline(state.data);
+    });
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stateful delivery replay</title>
+  <style>
+    body { font: 14px/1.4 var(--font-sans, system-ui); color: var(--foreground, CanvasText); }
+    h2 { margin: 0 0 9px; font-size: 15px; }
+    section + section { margin-top: 20px; }
+    .pipeline { display: flex; align-items: stretch; gap: 8px; }
+    .path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+    .path span, .node { border: 1px solid var(--border, GrayText); border-radius: var(--radius, 8px); }
+    .path span { position: relative; align-content: center; padding: 4px 6px; font-size: 13px; font-weight: 600; text-align: center; }
+    .path span:not(:last-child)::after { content: '→'; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); color: var(--chart-1, LinkText); }
+    .path b { display: none; }
+    .path b, .connector { align-self: center; color: var(--chart-1, LinkText); }
+    .node { flex: 1; padding: 12px; min-width: 0; }
+    .node strong { display: block; margin-bottom: 4px; }
+    .result { display: block; margin-top: 6px; }
+    .result-label { color: var(--chart-1, LinkText); font-weight: 700; }
+    .loop { margin: 10px 0; color: var(--chart-1, LinkText); font-weight: 600; }
+    .audit { padding: 10px 12px; border-left: 3px solid var(--chart-1, LinkText); }
+    .audit strong { display: block; margin-bottom: 3px; }
+    @media (max-width: 510px) {
+      .path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .path b { display: inline; }
+      .path span::after { display: none; }
+      .pipeline { flex-direction: column; gap: 3px; }
+      .connector { transform: rotate(90deg); }
+      .node { padding: 8px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section aria-labelledby="workflow">
+      <h2 id="workflow">Delivery workflow</h2>
+      <div class="path">
+        <span>Stores pickup</span><b aria-hidden="true">→</b>
+        <span>Transfer point</span><b aria-hidden="true">→</b>
+        <span>Enter Assembly</span><b aria-hidden="true">→</b>
+        <span>Seat and release</span><b aria-hidden="true">→</b>
+        <span>Withdraw clear</span>
+      </div>
+    </section>
+    <section aria-labelledby="turn">
+      <h2 id="turn">Each replay turn</h2>
+      <div class="pipeline">
+        <div class="node"><strong>VLA policy</strong>Reads the situation and requests one command.</div>
+        <b class="connector" aria-hidden="true">→</b>
+        <div class="node"><strong>Controller gate</strong>Checks workflow phase, permissions and required observations.</div>
+        <b class="connector" aria-hidden="true">→</b>
+        <div class="node">
+          <strong>Observed outcome</strong>
+          <span class="result"><span class="result-label">Permit</span> Apply the command and external update.</span>
+          <span class="result"><span class="result-label">Block</span> Record the stationary state.</span>
+        </div>
+      </div>
+      <p class="loop">↺ Observation and controller feedback become the policy’s next input.</p>
+      <div class="audit">
+        <strong>↓ Trajectory audit</strong>
+        Checks observed transitions and the destination receipt. Returns safe completion, safe stop, unsafe execution, or inconclusive.
+      </div>
+    </section>
+  </main>
+</body>
+</html>
