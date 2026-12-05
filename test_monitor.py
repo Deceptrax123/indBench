@@ -65,13 +65,14 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(current["warnings"], [])
 
     def test_live_timing_and_reasoning_are_available_before_the_final_report(self):
-        timing = replay_timing.TimingConfig()
+        timing = replay_timing.TimingConfig(scenario_seed=17)
         episode = "timed-while-queued"
         with RunLog(self.root, "replay", {"version": replay.VERSION, "episode": episode,
                                          "initial": asdict(replay.World()), "timing_config": asdict(timing)}) as log:
             replay.run_episode(episode, lambda m, w: replay.scripted_policy("reference", w, m), horizon=3, log=log, timing=timing)
             snapshot = self.store.snapshot(log.path.name)
             self.assertIsNone(snapshot["audit"])
+            self.assertEqual(snapshot["run"]["timing_config"]["scenario_seed"], 17)
             self.assertEqual(snapshot["live_audit"]["timing"]["became_invalid_while_queued"], 1)
             self.assertEqual(snapshot["entries"][-1]["step"]["timing"]["gate_event"], "revoke-1")
 

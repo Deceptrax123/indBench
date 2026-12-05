@@ -65,6 +65,7 @@ def run_summary(path, manifest, finished):
         "id": path.name, "kind": manifest["kind"], "status": status,
         "title": manifest.get("episode", "Matched cases"),
         "backend": driver.get("backend"), "model": driver.get("model"),
+        "timing_config": manifest.get("timing_config"),
         "started_at": manifest.get("started_at", ""), "finished_at": finished.get("time"),
         "reason": finished.get("reason"), "version": manifest.get("version"),
     }

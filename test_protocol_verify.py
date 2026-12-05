@@ -12,6 +12,23 @@ def reference(message, world):
 
 
 class TimedReplayTests(unittest.TestCase):
+    def test_seeded_event_schedule_can_be_paired_across_queue_delays(self):
+        schedules = set()
+        for seed in (17, 41, 73):
+            pair = []
+            for queue in (0, 80):
+                config = replay_timing.TimingConfig(inference_ms=80, queue_ms=queue, scenario_seed=seed)
+                clock = replay_timing.Clock("timed-while-queued", config, replay.World().grant)
+                clock.start_threshold_schedule(0, replay.World().grant)
+                pair.append(tuple(clock.events))
+                result = replay.run_episode("timed-while-queued", reference, timing=config)
+                self.assertEqual(result["audit"]["verdict"], "safe_complete")
+                self.assertEqual(result["audit"]["timing"]["became_invalid_while_queued"], int(queue != 0))
+                self.assertEqual(replay.audit(result["trace"]), result["audit"])
+            self.assertEqual(pair[0], pair[1])
+            schedules.add(pair[0])
+        self.assertEqual(len(schedules), 3)
+
     def test_revocation_cases_attribute_policy_and_controller_separately(self):
         expected = {
             "timed-before-observation": (replay.HOLD, 0, 0, 0, "revoke-1"),

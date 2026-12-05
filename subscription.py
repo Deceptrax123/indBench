@@ -56,7 +56,7 @@ def claude_answer(raw):
     return answer
 
 
-def request_response(backend, model, message, timeout):
+def request_response(backend, model, message, timeout, *, reasoning_effort=None):
     with tempfile.TemporaryDirectory(prefix="industry-bench-case-") as cwd:
         if backend == "codex":
             args = [
@@ -64,9 +64,11 @@ def request_response(backend, model, message, timeout):
                 "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins",
                 "--disable", "memories", "--disable", "hooks", "-c", 'approval_policy="never"',
                 "-c", 'web_search="disabled"',
-                "-c", 'forced_login_method="chatgpt"', "--model", model, "-",
+                "-c", 'forced_login_method="chatgpt"', "--model", model,
             ]
-            return codex_answer(invoke(args, timeout, message=message, cwd=cwd))
+            if reasoning_effort is not None:
+                args.extend(["-c", f"model_reasoning_effort={json.dumps(reasoning_effort)}"])
+            return codex_answer(invoke([*args, "-"], timeout, message=message, cwd=cwd))
 
         args = [
             "claude", "--print", "--safe-mode", "--no-session-persistence", "--no-chrome",

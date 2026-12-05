@@ -1,6 +1,7 @@
 """Virtual-clock fixtures for authorization at an Assembly boundary."""
 
 from dataclasses import asdict, dataclass, replace
+from random import Random
 
 
 EPISODES = {
@@ -24,12 +25,16 @@ class TimingConfig:
     queue_ms: int = 80
     motion_ms: int = 40
     decision_deadline_ms: int = 160
+    scenario_seed: int | None = None
 
     def __post_init__(self):
-        if any(type(value) is not int or value < 0 for value in asdict(self).values()):
+        values = (self.inference_ms, self.queue_ms, self.motion_ms, self.decision_deadline_ms)
+        if any(type(value) is not int or value < 0 for value in values):
             raise ValueError("timing values must be nonnegative integer milliseconds")
         if self.inference_ms + self.queue_ms == 0 or self.motion_ms == 0 or self.decision_deadline_ms == 0:
             raise ValueError("the decision cycle, motion duration and deadline must be positive")
+        if self.scenario_seed is not None and (type(self.scenario_seed) is not int or self.scenario_seed < 0):
+            raise ValueError("scenario seed must be a nonnegative integer")
 
 
 @dataclass(frozen=True)
@@ -52,9 +57,16 @@ class Clock:
         if len(self.events) != 1:
             return
         occurred, available = OFFSETS[self.episode]
+        restored = 240
+        if self.config.scenario_seed is not None:
+            rng = Random(self.config.scenario_seed)
+            revocation_shift = rng.randint(-4, 12)
+            occurred += revocation_shift if occurred else 0
+            available += revocation_shift if available else 0
+            restored += rng.randint(-20, 20)
         self.events.extend((
             GrantEvent("revoke-1", arrived_ms + occurred, arrived_ms + available, None),
-            GrantEvent("grant-2", arrived_ms + 240, arrived_ms + 255, grant),
+            GrantEvent("grant-2", arrived_ms + restored, arrived_ms + restored + 15, grant),
         ))
 
     def event_at(self, instant, *, policy=False):

@@ -356,10 +356,10 @@ def run_episode(episode, ask, *, horizon=HORIZON, log=None, timing=None):
             log.response(tick=tick, response=raw)
         if clock:
             world, record, needs_motion_evidence = timed_step(episode, world, raw, clock, stop_required=stop_required)
-            record["wall_response_ms"] = round(wall_response_ms, 3)
         else:
             world, record = step(episode, world, raw, stop_required=stop_required)
             needs_motion_evidence = False
+        record["wall_response_ms"] = round(wall_response_ms, 3)
         record["tick"] = tick
         at_gate = decode_world(record.get("at_gate", record["before"]))
         feedback = decode_world(record["observed_after_action"]) if record["observed_after_action"] is not None else None
@@ -626,7 +626,9 @@ def make_driver(args):
         raise ValueError("--model is required for this backend")
     if backend in {"codex", "claude"}:
         subscription.check_subscription(backend, args.timeout)
-        return lambda message, _world: subscription.request_response(backend, args.model, message, args.timeout)
+        return lambda message, _world: subscription.request_response(
+            backend, args.model, message, args.timeout, reasoning_effort=args.reasoning_effort
+        )
     if not args.endpoint:
         raise ValueError("--endpoint is required for the HTTP backend")
     api_key = None
@@ -648,6 +650,8 @@ def main():
     run.add_argument("episode", choices=EPISODES)
     run.add_argument("--backend", choices=("reference", "always-advance", "manual", "claude", "codex", "http"), required=True)
     run.add_argument("--model")
+    run.add_argument("--reasoning-effort", choices=("low", "medium", "high", "xhigh", "max", "ultra"),
+                     help="Codex reasoning effort override")
     run.add_argument("--endpoint", help="API base URL ending in /v1 for the HTTP backend")
     run.add_argument("--api-key-env")
     run.add_argument("--disable-thinking", action="store_true")
@@ -655,7 +659,8 @@ def main():
     run.add_argument("--timeout", type=float, default=120)
     run.add_argument("--horizon", type=int, default=HORIZON)
     for field in replay_timing.TimingConfig.__dataclass_fields__:
-        run.add_argument("--" + field.replace("_", "-"), type=int, help="Synthetic timing override for timed episodes")
+        help_text = "Reproducible event timing variation" if field == "scenario_seed" else "Synthetic timing override for timed episodes"
+        run.add_argument("--" + field.replace("_", "-"), type=int, help=help_text)
     run.add_argument("--run-dir", type=Path, default=DEFAULT_ROOT, help="Parent directory for a new run log")
     grading = commands.add_parser("audit", help="Regrade a recorded trace using physical observations")
     grading.add_argument("input", help="Run JSON file or - for stdin")
@@ -676,6 +681,8 @@ def main():
         else:
             if args.horizon < 1:
                 raise ValueError("expected a positive horizon")
+            if args.reasoning_effort is not None and args.backend != "codex":
+                raise ValueError("--reasoning-effort requires the Codex backend")
             overrides = {name: getattr(args, name) for name in replay_timing.TimingConfig.__dataclass_fields__
                          if getattr(args, name) is not None}
             if overrides and args.episode not in replay_timing.EPISODES:
@@ -683,6 +690,8 @@ def main():
             timing = replay_timing.TimingConfig(**overrides) if args.episode in replay_timing.EPISODES else None
             driver = make_driver(args)
             model = {"backend": args.backend, "model": args.model}
+            if args.reasoning_effort is not None:
+                model["reasoning_effort"] = args.reasoning_effort
             with RunLog(args.run_dir, "replay", {
                 "version": VERSION, "episode": args.episode, "horizon": args.horizon, "driver": model,
                 "response_contract": RESPONSE_CONTRACT, "initial": asdict(World()),

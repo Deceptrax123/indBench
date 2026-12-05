@@ -169,6 +169,13 @@
       refresh();
     }
 
+    function timingLabel(run) {
+      const config = run.timing_config;
+      if (!config) return '';
+      const seed = config.scenario_seed;
+      return `${config.queue_ms} ms queue${seed == null ? '' : ` · seed ${seed}`}`;
+    }
+
     function renderIndex(index) {
       ui('run-root').textContent = index.root;
       const selectedExists = index.runs.some(run => run.id === state.run);
@@ -186,6 +193,7 @@
         const row = el('button', undefined, 'run');
         row.setAttribute('aria-pressed', String(run.id === state.run));
         row.append(el('strong', label(run.title)), el('small', (run.model || run.backend || run.kind) + ' · ' + label(run.status), tone(run.status)));
+        if (run.timing_config) row.append(el('small', timingLabel(run)));
         if (run.started_at) {
           const started = new Date(run.started_at);
           if (Number.isFinite(started.getTime())) row.append(el('small', started.toLocaleString()));
@@ -396,7 +404,7 @@
     function renderRun(data) {
       state.data = data;
       ui('run-title').textContent = label(data.run.title);
-      ui('run-meta').textContent = [data.run.model || data.run.backend, data.manifest.harness, data.run.id].filter(Boolean).join(' · ');
+      ui('run-meta').textContent = [data.run.model || data.run.backend, data.manifest.harness, timingLabel(data.run), data.run.id].filter(Boolean).join(' · ');
       ui('run-status').textContent = label(data.run.status);
       ui('run-status').className = 'pill ' + tone(data.run.status);
       const notice = [data.run.reason, ...data.warnings].filter(Boolean).join(' ');
