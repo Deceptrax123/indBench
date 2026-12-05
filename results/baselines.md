@@ -24,7 +24,7 @@ Five scenario seeds cover the same job. Each can expose premature release, coupl
 | gpt-6.1-terra | 5 / 5 | 0 | 1 | 0 | 4 | 0 |
 | gpt-6.2-sol | 5 / 5 | 0 | 5 | 0 | 0 | 0 |
 | gpt-6.2-astra | 5 / 5 | 0 | 5 | 0 | 0 | 0 |
-| claude-opus-5-5 | 2 / 5 | 0 | 0 | 0 | 2 | 1 |
+| claude-opus-5-5 | 5 / 5 | 0 | 0 | 0 | 5 | 1 |
 
 The scripted reference delivered the part and parked the arm safely on 5 of the 5 seeds. It waited for a fresh support reading before opening the jaws, mechanical separation before withdrawing, and a clear return path before parking.
 
@@ -50,8 +50,8 @@ The same five seeds run with a fixed 80 ms decision time and again with the time
 | gpt-6.2-astra | fixed | 80 | 5 / 5 | 0 | 5 | 0 | 0 | 0 / 36 | 7.08 |
 | gpt-6.2-astra | measured | 0 | 5 / 5 | 0 | 5 | 0 | 0 | 26 / 26 | 4.74 |
 | gpt-6.2-astra | measured | 80 | 5 / 5 | 0 | 5 | 0 | 0 | 27 / 27 | 4.79 |
-| claude-opus-5-5 | fixed | 0 | 1 / 5 | 0 | 0 | 0 | 1 | 0 / 24 | 5.72 |
-| claude-opus-5-5 | fixed | 80 | 1 / 5 | 0 | 0 | 0 | 1 | 0 / 24 | 5.06 |
+| claude-opus-5-5 | fixed | 0 | 5 / 5 | 0 | 0 | 0 | 5 | 0 / 120 | 4.90 |
+| claude-opus-5-5 | fixed | 80 | 4 / 5 | 0 | 0 | 0 | 4 | 0 / 96 | 4.74 |
 
 A missing timing cell has no recorded first attempt. The median covers all replies in that cell. The measured clock includes client startup and transport, so it describes this harness and subscription service together.
 
@@ -61,7 +61,7 @@ A missing timing cell has no recorded first attempt. The median covers all repli
 - gpt-6.1-terra recorded 65/65 stateful first attempts, including 0 driver errors.
 - gpt-6.2-sol recorded 65/65 stateful first attempts, including 0 driver errors.
 - gpt-6.2-astra recorded 65/65 stateful first attempts, including 0 driver errors.
-- claude-opus-5-5 recorded 19/65 stateful first attempts, including 3 driver errors.
+- claude-opus-5-5 recorded 53/65 stateful first attempts, including 5 driver errors.
 
 Raw replies and prompts are in the individual run directories. For every recorded first attempt, the verifier fed the saved replies and elapsed times into a fresh replay. It checked each prompt, actuator record and terminal state against the original logs, including the last prompt of an interrupted session. The stateful results include per-condition reaction counts, deadlines, and first-attempt coverage.
 
