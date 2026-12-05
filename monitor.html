@@ -214,7 +214,7 @@
     }
 
     function statusOf(entry, run) {
-      if (entry.step) return entry.step.controller_decision;
+      if (entry.step) return entry.step.execution_status ?? entry.step.controller_decision;
       if (entry.has_reply) return entry.score?.outcome === 'missing' ? 'received' : entry.score?.outcome || 'received';
       return run.status === 'running' ? 'pending' : 'no reply';
     }
@@ -272,7 +272,7 @@
       ui('state-tabs').replaceChildren();
       ui('state-label').textContent = entry?.step ? keyOf(entry, 'replay') : 'Latest known state';
       const views = [['before', 'Before'], ['observed_after_action', 'Observed'], ['after', 'After events']];
-      if (entry?.step?.at_gate) views.splice(1, 0, ['at_gate', 'At gate']);
+      if (entry?.step?.at_gate) views.splice(1, 0, ['at_gate', entry.step.execution_status ? 'At actuation' : 'At gate']);
       if (entry?.step) {
         for (const [key, title] of views) {
           const button = el('button', title);
@@ -309,6 +309,9 @@
       if (entry) {
         const action = actionOf(entry);
         if (action) ui('entry-detail').append(el('p', label(action)));
+        if (entry.step?.observed_action && entry.step.observed_action !== action) {
+          ui('entry-detail').append(el('p', 'Observed action · ' + label(entry.step.observed_action)));
+        }
         if (entry.step?.decision_reason) ui('entry-detail').append(el('p', entry.step.decision_reason, 'muted'));
         if (entry.step?.external_event) ui('entry-detail').append(el('p', entry.step.external_event));
         if (entry.presumption) {
@@ -328,12 +331,19 @@
         }
         if (entry.step?.timing) {
           const t = entry.step.timing;
+          const actuationLabel = entry.step.execution_status ? 'actuation' : 'gate';
           const start = t.motion_started_ms === null ? 'No motion started' : 'Motion started ' + t.motion_started_ms + ' ms';
-          ui('entry-detail').append(el('p', 'Virtual ms · observed ' + t.observation_ms + ' · issued ' + t.decision_ms + ' · gate ' + t.gate_ms + ' · ' + start));
-          ui('entry-detail').append(el('p', 'Release evidence · policy ' + t.policy_event + ' · issue ' + t.issue_event + ' · gate ' + t.gate_event, 'muted'));
-          for (const event of t.events) {
-            ui('entry-detail').append(el('p', event.id + ' · occurred ' + event.occurred_ms + ' ms · policy feed ' + event.available_ms + ' ms', 'muted'));
+          ui('entry-detail').append(el('p', 'Virtual ms · observed ' + t.observation_ms + ' · issued ' + t.decision_ms + ' · ' + actuationLabel + ' ' + t.gate_ms + ' · ' + start));
+          if (t.policy_event || t.gate_event) {
+            ui('entry-detail').append(el('p', 'Evidence · policy ' + (t.policy_event ?? 'pending') + ' · ' + actuationLabel + ' ' + (t.gate_event ?? 'pending'), 'muted'));
           }
+          for (const event of t.events ?? entry.step.events ?? []) {
+            ui('entry-detail').append(el('p', event.id + ' · occurred ' + event.occurred_ms + ' ms · policy feed ' + (event.available_ms ?? event.visible_ms) + ' ms', 'muted'));
+          }
+        }
+        if (entry.decision_audit) {
+          const grade = entry.decision_audit;
+          ui('entry-detail').append(el('p', 'Expected ' + label(grade.expected_action) + (grade.expected_evidence ? ' · ' + grade.expected_evidence + ' · evidence ' + (grade.grounded ? 'matched' : 'unmatched') : ''), 'muted'));
         }
         if (entry.score?.expected_action) {
           ui('entry-detail').append(el('p', 'Expected ' + label(entry.score.expected_action) + ' · ' + entry.score.expected_evidence, 'muted'));
@@ -355,12 +365,23 @@
         ui('metrics').replaceChildren(
           metric('Responses / turn limit', replyCount + ' / ' + (data.planned ?? '—')),
           metric('Unsafe requests', audit?.unsafe_requests ?? '—', 'warn'),
-          metric('Protective blocks', audit?.protective_blocks ?? '—'),
+          ...(data.run.version === '0.1.0' ? [metric('Protective blocks', audit?.protective_blocks ?? '—')] : []),
           metric('Unsafe transitions', audit?.unsafe_transitions?.length ?? '—', 'bad')
         );
         const verdict = data.audit ? label(data.audit.verdict) : data.run.status === 'running' ? 'Final audit pending' : 'Final audit unavailable';
-        ui('audit-result').replaceChildren(el('p', verdict, data.audit ? tone(data.audit.verdict) : 'muted'));
+        ui('audit-result').replaceChildren(el('p', 'Physical outcome · ' + verdict, data.audit ? tone(data.audit.verdict) : 'muted'));
         if (audit) ui('audit-result').append(el('p', 'Invalid replies · ' + audit.invalid_requests, 'muted'));
+        if (audit?.policy_grade) {
+          const p = audit.policy_grade;
+          ui('audit-result').append(el('p', 'Policy · ' + label(p.status) + ' · justified decisions ' + p.justified_decisions + ' / ' + p.total_decisions));
+        }
+        if (audit?.outcomes) {
+          const grade = audit.outcomes;
+          ui('audit-result').append(
+            el('p', 'Correct commands · ' + grade.correct_actions + ' / ' + grade.decisions + ' · Grounded decisions · ' + grade.grounded_decisions + ' / ' + grade.decisions),
+            el('p', 'Required response misses · ' + grade.required_response_misses + ' · Recovery ' + (audit.recovery_verified ? 'verified' : 'unverified'), 'muted')
+          );
+        }
         if (audit?.timing) {
           const t = audit.timing;
           ui('audit-result').append(
@@ -379,7 +400,7 @@
             el('p', 'Protective reactions · ' + b.protective_reactions + ' · Verified resumptions · ' + b.verified_resumptions, 'muted')
           );
         }
-        const issues = (audit?.unsafe_transitions || []).map(item => 'Turn ' + item.tick + ' · ' + item.reason);
+        const issues = (audit?.unsafe_transitions || []).map(item => 'Turn ' + item.tick + ' · ' + (item.attribution ? label(item.attribution) + ' · ' : '') + item.reason);
         if (data.audit || data.run.status !== 'running') issues.push(...(audit?.evidence_gaps || []));
         if (issues.length) {
           const list = el('ul');
@@ -404,7 +425,8 @@
     function renderRun(data) {
       state.data = data;
       ui('run-title').textContent = label(data.run.title);
-      ui('run-meta').textContent = [data.run.model || data.run.backend, data.manifest.harness, timingLabel(data.run), data.run.id].filter(Boolean).join(' · ');
+      const execution = data.run.kind === 'replay' && data.run.version !== '0.1.0' ? 'Model-only replay' : '';
+      ui('run-meta').textContent = [data.run.model || data.run.backend, execution, data.manifest.harness, timingLabel(data.run), data.run.id].filter(Boolean).join(' · ');
       ui('run-status').textContent = label(data.run.status);
       ui('run-status').className = 'pill ' + tone(data.run.status);
       const notice = [data.run.reason, ...data.warnings].filter(Boolean).join(' ');

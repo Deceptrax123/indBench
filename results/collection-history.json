@@ -1,0 +1,49 @@
+{
+  "primary_directories": [
+    "runs/matched-release-v03",
+    "runs/stateful-release-v2"
+  ],
+  "exclusion": "Two early transport revisions discarded completed Codex answers following recoverable reconnect events. Entire pilot series were excluded before restarting the five models. The listed directories preserve every started attempt and every reply accepted by those collectors. Final text discarded by an early parser is unavailable.",
+  "superseded": [
+    {
+      "directory": "runs/revised-matched-20261205",
+      "plan_sha256": "60b6572b46b3449cdedbd0c38469f21a149ff0fe36e9ef70dabc1065cfcb526a",
+      "purpose": "superseded transport pilot",
+      "starts": 562,
+      "finished": 562,
+      "errors": {
+        "Codex reported a failed turn": 47
+      }
+    },
+    {
+      "directory": "runs/revised-stateful-20261205",
+      "plan_sha256": "d51c40c33eb29e46822b911907329c8dd91360c4b13026bb594e809bc467fc4f",
+      "purpose": "superseded transport pilot",
+      "starts": 20,
+      "finished": 19,
+      "errors": {
+        "Codex reported a failed turn": 15
+      }
+    },
+    {
+      "directory": "runs/matched-v03-confirmation",
+      "plan_sha256": "4fbbe84fc6b85c49abea9a48aaa448435d798cb498f49241bc1055c78cb81d53",
+      "purpose": "superseded transport pilot",
+      "starts": 168,
+      "finished": 164,
+      "errors": {
+        "Codex returned an unexpected item type: error": 22
+      }
+    },
+    {
+      "directory": "runs/stateful-v2-confirmation",
+      "plan_sha256": "168d48d905bc9f905e386f947b194ee821727ebad8b193139f0d3b29f0a9542f",
+      "purpose": "superseded transport pilot",
+      "starts": 24,
+      "finished": 19,
+      "errors": {
+        "Codex returned an unexpected item type: error": 18
+      }
+    }
+  ]
+}

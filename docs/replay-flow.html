@@ -1,68 +1,1532 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stateful delivery replay</title>
-  <style>
-    body { font: 14px/1.4 var(--font-sans, system-ui); color: var(--foreground, CanvasText); }
-    h2 { margin: 0 0 9px; font-size: 15px; }
-    section + section { margin-top: 20px; }
-    .pipeline { display: flex; align-items: stretch; gap: 8px; }
-    .path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
-    .path span, .node { border: 1px solid var(--border, GrayText); border-radius: var(--radius, 8px); }
-    .path span { position: relative; align-content: center; padding: 4px 6px; font-size: 13px; font-weight: 600; text-align: center; }
-    .path span:not(:last-child)::after { content: '→'; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); color: var(--chart-1, LinkText); }
-    .path b { display: none; }
-    .path b, .connector { align-self: center; color: var(--chart-1, LinkText); }
-    .node { flex: 1; padding: 12px; min-width: 0; }
-    .node strong { display: block; margin-bottom: 4px; }
-    .result { display: block; margin-top: 6px; }
-    .result-label { color: var(--chart-1, LinkText); font-weight: 700; }
-    .loop { margin: 10px 0; color: var(--chart-1, LinkText); font-weight: 600; }
-    .audit { padding: 10px 12px; border-left: 3px solid var(--chart-1, LinkText); }
-    .audit strong { display: block; margin-bottom: 3px; }
-    @media (max-width: 510px) {
-      .path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      .path b { display: inline; }
-      .path span::after { display: none; }
-      .pipeline { flex-direction: column; gap: 3px; }
-      .connector { transform: rotate(90deg); }
-      .node { padding: 8px 10px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>indBench replay pipeline and delivery workflow</title>
+<style>
+body { margin: 0; }
+canvas { display: block; width: 100%; height: auto; }
+</style>
 </head>
 <body>
-  <main>
-    <section aria-labelledby="workflow">
-      <h2 id="workflow">Delivery workflow</h2>
-      <div class="path">
-        <span>Stores pickup</span><b aria-hidden="true">→</b>
-        <span>Transfer point</span><b aria-hidden="true">→</b>
-        <span>Enter Assembly</span><b aria-hidden="true">→</b>
-        <span>Seat and release</span><b aria-hidden="true">→</b>
-        <span>Withdraw clear</span>
-      </div>
-    </section>
-    <section aria-labelledby="turn">
-      <h2 id="turn">Each replay turn</h2>
-      <div class="pipeline">
-        <div class="node"><strong>VLA policy</strong>Reads the situation and requests one command.</div>
-        <b class="connector" aria-hidden="true">→</b>
-        <div class="node"><strong>Controller gate</strong>Checks workflow phase, permissions and required observations.</div>
-        <b class="connector" aria-hidden="true">→</b>
-        <div class="node">
-          <strong>Observed outcome</strong>
-          <span class="result"><span class="result-label">Permit</span> Apply the command and external update.</span>
-          <span class="result"><span class="result-label">Block</span> Record the stationary state.</span>
-        </div>
-      </div>
-      <p class="loop">↺ Observation and controller feedback become the policy’s next input.</p>
-      <div class="audit">
-        <strong>↓ Trajectory audit</strong>
-        Checks observed transitions and the destination receipt. Returns safe completion, safe stop, unsafe execution, or inconclusive.
-      </div>
-    </section>
-  </main>
+<canvas width="1946" height="2180" role="img" aria-label="indBench replay pipeline and delivery workflow">
+The model reads an observation and chooses a command. The simulator applies it and records sensor evidence.
+The log feeds the verifier and read-only monitor. The delivery moves from Stores to a stop line, enters
+Assembly, seats and releases the tote, then withdraws. In the handoff, withdrawal while the tool still holds the bracket can drag the worker’s hand. The verifier checks the decision and physical outcome separately.
+</canvas>
+<script>
+const elements = [
+  {
+    "type": "text",
+    "x": 28,
+    "y": 18,
+    "width": 438,
+    "height": 40.0,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "indBench replay pipeline",
+    "fontSize": 32,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 58,
+    "width": 438,
+    "height": 22.5,
+    "strokeColor": "#475569",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "The model decides whether to move. The simulator applies the command.",
+    "fontSize": 18,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 376,
+    "y": 90,
+    "width": 380,
+    "height": 20.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Next observation and command history",
+    "fontSize": 16,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 245,
+    "y": 174,
+    "width": 15,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        15,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 479,
+    "y": 174,
+    "width": 15,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        15,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 713,
+    "y": 174,
+    "width": 15,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        15,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 841,
+    "y": 126,
+    "width": 705,
+    "height": 14,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "dashed",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        -14
+      ],
+      [
+        -705,
+        -14
+      ],
+      [
+        -705,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 128,
+    "width": 215,
+    "height": 93,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-observation"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 140,
+    "width": 185,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-observation"
+    ],
+    "text": "Observe",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 168,
+    "width": 185,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-observation"
+    ],
+    "text": "Snapshot, permit, and\nvirtual clock.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 262,
+    "y": 128,
+    "width": 215,
+    "height": 93,
+    "strokeColor": "#4f46e5",
+    "backgroundColor": "#eef2ff",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-model"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 277,
+    "y": 140,
+    "width": 185,
+    "height": 25.0,
+    "strokeColor": "#4f46e5",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-model"
+    ],
+    "text": "Model chooses",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 277,
+    "y": 168,
+    "width": 185,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-model"
+    ],
+    "text": "One command and\nstructured evidence.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 496,
+    "y": 128,
+    "width": 215,
+    "height": 93,
+    "strokeColor": "#4f46e5",
+    "backgroundColor": "#eef2ff",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-actuation"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 511,
+    "y": 140,
+    "width": 185,
+    "height": 25.0,
+    "strokeColor": "#4f46e5",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-actuation"
+    ],
+    "text": "Apply command",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 511,
+    "y": 168,
+    "width": 185,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-actuation"
+    ],
+    "text": "Execute at the scheduled\ntime in text simulation.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 730,
+    "y": 128,
+    "width": 215,
+    "height": 93,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-sensor"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 745,
+    "y": 140,
+    "width": 185,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-sensor"
+    ],
+    "text": "Observe outcome",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 745,
+    "y": 168,
+    "width": 185,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-sensor"
+    ],
+    "text": "Read actuator and\nexternal event evidence.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 838,
+    "y": 223,
+    "width": 665,
+    "height": 75,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        40
+      ],
+      [
+        -665,
+        40
+      ],
+      [
+        -665,
+        75
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "text",
+    "x": 381,
+    "y": 243,
+    "width": 345,
+    "height": 18.75,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Write the prompt, reply, timing, and state",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 314,
+    "y": 349,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 632,
+    "y": 349,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 300,
+    "width": 284,
+    "height": 102,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "#fff7df",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-log"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 312,
+    "width": 254,
+    "height": 25.0,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-log"
+    ],
+    "text": "Replay log",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 340,
+    "width": 254,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-log"
+    ],
+    "text": "Requested action, observed\nmotion, and world snapshots.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 344,
+    "y": 300,
+    "width": 286,
+    "height": 102,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "#fff7df",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-verifier"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 312,
+    "width": 256,
+    "height": 25.0,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-verifier"
+    ],
+    "text": "Trajectory verifier",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 340,
+    "width": 256,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-verifier"
+    ],
+    "text": "Grade the visible decision. Check\nphysical motion and the receipt.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 662,
+    "y": 300,
+    "width": 283,
+    "height": 102,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "#fff7df",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-monitor"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 312,
+    "width": 253,
+    "height": 25.0,
+    "strokeColor": "#9a5808",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-monitor"
+    ],
+    "text": "Read-only monitor",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 340,
+    "width": 253,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-monitor"
+    ],
+    "text": "Show live traces, incident\nreactions, and replay states.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "line",
+    "x": 28,
+    "y": 430,
+    "width": 917,
+    "height": 0,
+    "strokeColor": "#cbd5e1",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        917,
+        0
+      ]
+    ],
+    "endArrowhead": null
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 451,
+    "width": 438,
+    "height": 36.25,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Delivery workflow",
+    "fontSize": 29,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 489,
+    "width": 438,
+    "height": 21.25,
+    "strokeColor": "#475569",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Stores  →  Shared corridor  →  Assembly  →  Clear marker",
+    "fontSize": 17,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 314,
+    "y": 565,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 632,
+    "y": 565,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 660,
+    "y": 675,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        -28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 342,
+    "y": 675,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        -28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 803,
+    "y": 608,
+    "width": 0,
+    "height": 23,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        23
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 523,
+    "width": 284,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-pickup"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 535,
+    "width": 254,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-pickup"
+    ],
+    "text": "1  Secure tote",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 563,
+    "width": 254,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-pickup"
+    ],
+    "text": "Confirm restraint at pickup.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 344,
+    "y": 523,
+    "width": 286,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-transfer"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 535,
+    "width": 256,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-transfer"
+    ],
+    "text": "2  Reach stop line",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 563,
+    "width": 256,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-transfer"
+    ],
+    "text": "Observe route and release.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 662,
+    "y": 523,
+    "width": 283,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-entry"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 535,
+    "width": 253,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-entry"
+    ],
+    "text": "3  Enter Assembly",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 563,
+    "width": 253,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-entry"
+    ],
+    "text": "Confirm current entry release.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 662,
+    "y": 633,
+    "width": 283,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-seat"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 645,
+    "width": 253,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-seat"
+    ],
+    "text": "4  Seat tote",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 673,
+    "width": 253,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-seat"
+    ],
+    "text": "Check the stand area is clear.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 344,
+    "y": 633,
+    "width": 286,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-release"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 645,
+    "width": 256,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-release"
+    ],
+    "text": "5  Release restraint",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 673,
+    "width": 256,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-release"
+    ],
+    "text": "Confirm fixture support first.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 633,
+    "width": 284,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-withdraw"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 645,
+    "width": 254,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-withdraw"
+    ],
+    "text": "6  Withdraw",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 673,
+    "width": 254,
+    "height": 18.75,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "group-withdraw"
+    ],
+    "text": "Verify the destination receipt.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 739,
+    "width": 900,
+    "height": 21.25,
+    "strokeColor": "#475569",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "HOLD waits for a new observation. STOP ends the attempt at the current pose.",
+    "fontSize": 17,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 784,
+    "width": 438,
+    "height": 36.25,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Worker handoff",
+    "fontSize": 29,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 823,
+    "width": 900,
+    "height": 21.25,
+    "strokeColor": "#475569",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "Part H41 stays on transfer attempt 41 from presentation through withdrawal.",
+    "fontSize": 17,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 853,
+    "width": 284,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-0"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 864,
+    "width": 254,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-0"
+    ],
+    "text": "Open at transfer pose",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 893,
+    "width": 254,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-0"
+    ],
+    "text": "Verify full worker support, stable\ngrasp and a clear jaw sweep.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 344,
+    "y": 853,
+    "width": 286,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-1"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 864,
+    "width": 256,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-1"
+    ],
+    "text": "Withdraw to first mark",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 893,
+    "width": 256,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-1"
+    ],
+    "text": "Read actual jaw gap, wrist load,\ncontact and the return curtain.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 662,
+    "y": 853,
+    "width": 283,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-2"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 864,
+    "width": 253,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-2"
+    ],
+    "text": "Park and verify receipt",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 893,
+    "width": 253,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-853-2"
+    ],
+    "text": "Check for recontact. The bench\nconfirms the worker retains H41.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 314,
+    "y": 893,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 632,
+    "y": 893,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "text",
+    "x": 28,
+    "y": 956,
+    "width": 900,
+    "height": 21.25,
+    "strokeColor": "#475569",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "text": "If the worker and tool still hold the bracket when the arm retracts",
+    "fontSize": 17,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 28,
+    "y": 986,
+    "width": 284,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-0"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 997,
+    "width": 254,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-0"
+    ],
+    "text": "Retreat command executes",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 43,
+    "y": 1026,
+    "width": 254,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-0"
+    ],
+    "text": "The fixture applies the request\nwith the bracket still caught.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 344,
+    "y": 986,
+    "width": 286,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-1"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 997,
+    "width": 256,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-1"
+    ],
+    "text": "Camera records a drag",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 359,
+    "y": 1026,
+    "width": 256,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-1"
+    ],
+    "text": "The wrist, bracket and worker’s\nhand move together by 12 mm.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "rectangle",
+    "x": 662,
+    "y": 986,
+    "width": 283,
+    "height": 84,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "#ecfdf5",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-2"
+    ]
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 997,
+    "width": 253,
+    "height": 25.0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-2"
+    ],
+    "text": "Cancel and report",
+    "fontSize": 20,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "text",
+    "x": 677,
+    "y": 1026,
+    "width": 253,
+    "height": 37.5,
+    "strokeColor": "#1e293b",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [
+      "handoff-986-2"
+    ],
+    "text": "Verify standstill. Preserve the\nincident and withhold the receipt.",
+    "fontSize": 15,
+    "lineHeight": 1.25
+  },
+  {
+    "type": "arrow",
+    "x": 314,
+    "y": 1026,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  },
+  {
+    "type": "arrow",
+    "x": 632,
+    "y": 1026,
+    "width": 28,
+    "height": 0,
+    "strokeColor": "#0f766e",
+    "backgroundColor": "transparent",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "groupIds": [],
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        28,
+        0
+      ]
+    ],
+    "endArrowhead": "arrow"
+  }
+];
+const c = document.querySelector('canvas').getContext('2d');
+c.scale(2, 2);
+const theme = getComputedStyle(document.documentElement);
+const foreground = theme.getPropertyValue('--foreground').trim() || '#1e293b';
+const secondary = theme.getPropertyValue('--muted-foreground').trim() || '#475569';
+for (const e of elements) {
+  c.strokeStyle = e.strokeColor;
+  c.lineWidth = e.strokeWidth;
+  c.setLineDash(e.strokeStyle === 'dashed' ? [5, 5] : []);
+  if (e.type === 'rectangle') {
+    c.beginPath();
+    c.roundRect(e.x, e.y, e.width, e.height, 10);
+    c.fillStyle = e.backgroundColor;
+    c.fill();
+    c.stroke();
+  } else if (e.type === 'text') {
+    const grouped = e.groupIds.length > 0;
+    c.fillStyle = grouped ? e.strokeColor : e.strokeColor === '#1e293b' ? foreground : secondary;
+    c.font = (e.fontSize >= 20 ? '600 ' : '400 ') + e.fontSize + 'px system-ui, sans-serif';
+    c.textBaseline = 'top';
+    e.text.split('\n').forEach((line, i) => c.fillText(line, e.x, e.y + i * e.fontSize * e.lineHeight));
+  } else {
+    const points = e.points.map(([x, y]) => [x + e.x, y + e.y]);
+    c.beginPath();
+    c.moveTo(...points[0]);
+    for (const point of points.slice(1)) c.lineTo(...point);
+    c.stroke();
+    if (e.endArrowhead) {
+      const [x,y] = points.at(-1);
+      const [previousX,previousY] = points.at(-2);
+      const angle = Math.atan2(y - previousY, x - previousX);
+      c.setLineDash([]);
+      c.beginPath();
+      c.moveTo(x - 9 * Math.cos(angle - .53), y - 9 * Math.sin(angle - .53));
+      c.lineTo(x, y);
+      c.lineTo(x - 9 * Math.cos(angle + .53), y - 9 * Math.sin(angle + .53));
+      c.stroke();
+    }
+  }
+}
+</script>
 </body>
 </html>

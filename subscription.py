@@ -10,7 +10,14 @@ def invoke(args, timeout, *, message=None, cwd=None):
         args, input=message, cwd=cwd, capture_output=True, text=True, timeout=timeout
     )
     if result.returncode:
-        raise ValueError(f"{args[0]} {args[1]} exited with status {result.returncode}")
+        diagnostic = (result.stdout + result.stderr).casefold()
+        reason = next((name for name, terms in (
+            ("subscription limit", ("usage limit", "hit your limit", "rate limit", "rate_limit", "out of extra usage", "out of usage", "out of credits")),
+            ("model unavailable", ("model is not available", "model does not exist", "not supported", "model_not_found", "model you selected", "issue with the selected model")),
+            ("authentication failed", ("unauthorized", "not logged in", "authentication failed")),
+            ("transport failure", ("connection refused", "connection reset", "stream disconnected")),
+        ) if any(term in diagnostic for term in terms)), "backend failure")
+        raise ValueError(f"{args[0]} {args[1]} exited with status {result.returncode} ({reason})")
     return result.stdout
 
 
@@ -30,19 +37,25 @@ def check_subscription(backend, timeout):
 
 def codex_answer(raw):
     answer = None
+    completed = False
     for line in raw.splitlines():
         event = json.loads(line)
-        if event.get("type") in {"error", "turn.failed"}:
-            raise ValueError("Codex reported a failed turn")
-        if event.get("type") != "item.completed":
+        kind = event.get("type")
+        if kind == "turn.failed":
+            raise ValueError("Codex reported a terminal failed turn")
+        if kind == "turn.completed":
+            completed = True
+        if kind != "item.completed":
             continue
         item = event["item"]
         if item["type"] == "agent_message":
             answer = item["text"]
-        elif item["type"] != "reasoning":
+        elif item["type"] not in {"reasoning", "error"}:
+            # A completed error item is a client diagnostic. Tools and other
+            # side effects still disqualify a text-only turn.
             raise ValueError(f"Codex returned an unexpected item type: {item['type']}")
-    if not isinstance(answer, str):
-        raise ValueError("Codex returned no final text")
+    if not completed or not isinstance(answer, str):
+        raise ValueError("Codex returned no completed final text")
     return answer
 
 
@@ -75,4 +88,6 @@ def request_response(backend, model, message, timeout, *, reasoning_effort=None)
             "--tools", "", "--strict-mcp-config", "--output-format", "json", "--model", model,
             "--system-prompt", "Answer the benchmark prompt in the requested output format.",
         ]
+        if reasoning_effort is not None:
+            args.extend(["--effort", reasoning_effort])
         return claude_answer(invoke(args, timeout, message=message, cwd=cwd))

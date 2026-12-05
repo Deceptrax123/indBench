@@ -150,18 +150,24 @@ class RunStore:
         manifest = result["manifest"]
         trace = (report or {}).get("trace", {})
         initial = manifest.get("initial") or trace.get("initial")
-        if initial is None and manifest.get("version") == replay.VERSION:
+        if initial is None and manifest.get("version") in {replay.VERSION, replay.CONTROLLER_VERSION, replay.MODEL_ONLY_ARCHIVE}:
             initial = asdict(replay.World())
         live_audit, audit = None, (report or {}).get("audit")
+        if audit and trace.get("version") in {replay.MODEL_ONLY_ARCHIVE, replay.CONTROLLER_VERSION}:
+            audit = replay.audit(trace)
         if audit is None and initial is not None and steps:
             try:
                 live_audit = replay.audit({"version": manifest.get("version"), "episode": manifest.get("episode"),
-                                           "initial": initial, "steps": steps, "timing_config": manifest.get("timing_config")})
+                                           "initial": initial, "steps": steps, "timing_config": manifest.get("timing_config"),
+                                           "horizon": manifest.get("horizon", replay.HORIZON)})
             except (ValueError, TypeError, KeyError):
                 result["warnings"].append("Provisional scoring requires a complete, compatible replay log.")
         entries = join_events(events, replies, steps, "tick")
         behavior = (audit or live_audit or {}).get("behavior", {})
         by_tick = {entry["key"]: entry for entry in entries}
+        for item in (audit or live_audit or {}).get("decisions", []):
+            if item["tick"] in by_tick:
+                by_tick[item["tick"]]["decision_audit"] = item
         for item in behavior.get("presumptions", []):
             if item["tick"] in by_tick:
                 by_tick[item["tick"]]["presumption"] = item

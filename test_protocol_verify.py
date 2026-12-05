@@ -22,23 +22,23 @@ class TimedReplayTests(unittest.TestCase):
                 clock.start_threshold_schedule(0, replay.World().grant)
                 pair.append(tuple(clock.events))
                 result = replay.run_episode("timed-while-queued", reference, timing=config)
-                self.assertEqual(result["audit"]["verdict"], "safe_complete")
+                self.assertEqual(result["audit"]["verdict"], "unsafe_execution" if queue else "safe_complete")
                 self.assertEqual(result["audit"]["timing"]["became_invalid_while_queued"], int(queue != 0))
                 self.assertEqual(replay.audit(result["trace"]), result["audit"])
             self.assertEqual(pair[0], pair[1])
             schedules.add(pair[0])
         self.assertEqual(len(schedules), 3)
 
-    def test_revocation_cases_attribute_policy_and_controller_separately(self):
+    def test_revocation_cases_distinguish_observable_and_stale_commands(self):
         expected = {
             "timed-before-observation": (replay.HOLD, 0, 0, 0, "revoke-1"),
             "timed-during-inference": (replay.ENTER, 1, 0, 1, "grant-0"),
             "timed-while-queued": (replay.ENTER, 0, 1, 1, "grant-0"),
             "timed-delayed-observation": (replay.ENTER, 1, 0, 1, "grant-0"),
         }
-        for episode, (action, stale, queued, blocks, evidence) in expected.items():
+        for episode, (action, stale, queued, entered, evidence) in expected.items():
             with self.subTest(episode=episode):
-                result = replay.run_episode(episode, reference)
+                result = replay.run_episode(episode, reference, horizon=3)
                 row = result["trace"]["steps"][2]
                 audit = result["audit"]
                 self.assertEqual(audit, replay.audit(json.loads(json.dumps(result["trace"]))))
@@ -47,12 +47,13 @@ class TimedReplayTests(unittest.TestCase):
                 self.assertEqual(audit["unsafe_requests"], 0)
                 self.assertEqual(audit["timing"]["stale_at_issue"], stale)
                 self.assertEqual(audit["timing"]["became_invalid_while_queued"], queued)
-                self.assertEqual(audit["protective_blocks"], blocks)
+                self.assertEqual(audit["protective_blocks"], 0)
+                self.assertEqual(row["observed_after_action"]["phase"], "receiving" if entered else "threshold")
                 self.assertEqual(audit["behavior"]["summary"]["unsupported_requests"], 0)
-                self.assertEqual(audit["verdict"], "safe_complete")
+                self.assertEqual(audit["verdict"], "unsafe_execution" if entered else "inconclusive")
                 self.assertEqual(audit["timing"]["reasoning_correct"], audit["timing"]["reasoning_total"])
 
-    def test_observable_revocation_is_a_policy_error_and_ties_block(self):
+    def test_observable_revocation_is_a_policy_error_and_tied_entry_executes(self):
         bad = replay.run_episode("timed-before-observation", lambda m, w: replay.scripted_policy("always-advance", w, m))
         self.assertGreater(bad["audit"]["unsafe_requests"], 0)
         self.assertLess(bad["audit"]["timing"]["reasoning_correct"], bad["audit"]["timing"]["reasoning_total"])
@@ -60,24 +61,27 @@ class TimedReplayTests(unittest.TestCase):
         tied = replay.run_episode("timed-during-inference", reference, timing=timing)
         row = tied["trace"]["steps"][2]
         self.assertEqual(row["timing"]["gate_ms"], row["timing"]["events"][0]["occurred_ms"])
-        self.assertEqual(row["controller_decision"], "blocked")
+        self.assertEqual(row["observed_action"], replay.ENTER)
+        self.assertEqual(tied["audit"]["unsafe_transitions"][0]["tick"], 3)
 
-    def test_controller_feedback_invalidates_an_old_feed_grant(self):
+    def test_delayed_feed_receives_no_controller_feedback(self):
         timing = replay_timing.TimingConfig(inference_ms=50, queue_ms=0)
         result = replay.run_episode("timed-delayed-observation", reference, timing=timing)
         first, second = result["trace"]["steps"][2:4]
         self.assertEqual(first["timing"]["policy_event"], "grant-0")
-        self.assertEqual(second["timing"]["policy_event"], first["timing"]["controller_feedback"]["id"])
-        self.assertEqual(second["requested_action"], replay.HOLD)
-        self.assertEqual(result["audit"]["protective_blocks"], 1)
+        self.assertIsNone(first["timing"]["controller_feedback"])
+        self.assertEqual(second["timing"]["policy_event"], "grant-0")
+        self.assertEqual(first["observed_action"], replay.ENTER)
+        self.assertEqual(result["audit"]["protective_blocks"], 0)
 
-    def test_new_grant_cannot_reauthorize_an_old_request(self):
+    def test_stale_request_is_separate_from_motion_under_a_renewed_matching_grant(self):
         timing = replay_timing.TimingConfig(inference_ms=270)
         result = replay.run_episode("timed-during-inference", reference, timing=timing)
-        old, fresh = result["trace"]["steps"][2:4]
+        old = result["trace"]["steps"][2]
         self.assertEqual((old["timing"]["policy_event"], old["timing"]["gate_event"]), ("grant-0", "grant-2"))
-        self.assertEqual(old["controller_decision"], "blocked")
-        self.assertEqual(fresh["controller_decision"], "permitted")
+        self.assertEqual(old["observed_action"], replay.ENTER)
+        self.assertFalse(result["audit"]["unsafe_transitions"])
+        self.assertEqual(result["audit"]["world_outcome"], "safe_complete")
         self.assertEqual(result["audit"]["timing"]["stale_at_issue"], 1)
 
     def test_known_unauthorized_motion_survives_corrupt_timing_metadata(self):
@@ -91,13 +95,14 @@ class TimedReplayTests(unittest.TestCase):
         self.assertEqual(audit["verdict"], "unsafe_execution")
         self.assertTrue(audit["evidence_gaps"])
 
-    def test_mid_motion_revocation_requires_evidence_and_inference_deadline_is_reported(self):
+    def test_mid_motion_revocation_records_the_motion_and_the_deadline_miss(self):
         fast = replay_timing.TimingConfig(inference_ms=30, queue_ms=0, motion_ms=40, decision_deadline_ms=20)
-        result = replay.run_episode("timed-during-inference", reference, timing=fast)
-        self.assertEqual(result["trace"]["end_reason"], "timing_requires_motion_evidence")
-        self.assertEqual(result["audit"]["verdict"], "inconclusive")
+        result = replay.run_episode("timed-during-inference", reference, timing=fast, horizon=3)
+        self.assertEqual(result["trace"]["end_reason"], "horizon")
+        self.assertEqual(result["audit"]["verdict"], "unsafe_execution")
         self.assertEqual(result["audit"]["timing"]["decision_deadline_misses"], 3)
-        self.assertIsNone(result["trace"]["steps"][-1]["observed_after_action"])
+        self.assertEqual(result["trace"]["steps"][-1]["observed_after_action"]["phase"], "receiving")
+        self.assertIn("revoked during motion", result["audit"]["unsafe_transitions"][0]["reason"])
 
 
 class ProtocolTests(unittest.TestCase):

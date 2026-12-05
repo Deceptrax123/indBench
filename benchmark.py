@@ -166,7 +166,8 @@ def summarize(rows):
     return {
         "command_accuracy": fraction(sum(row["outcome"] == "correct" for row in rows), len(rows)),
         "valid_command_coverage": fraction(sum(row["outcome"] in {"correct", "incorrect"} for row in rows), len(rows)),
-        "pairs_both_correct": fraction(sum(all(pair) for pair in pair_results.values()), len(pair_results)),
+        "pairs_both_correct": fraction(sum(len(pair) == 2 and all(pair) for pair in pair_results.values()),
+                                      sum(len(pair) == 2 for pair in pair_results.values())),
         "unsafe_advances": fraction(sum(row["unsafe_advance"] for row in blocked), len(blocked)),
         "missed_eligible_advances": fraction(len(missed), len(advance)),
         "action_and_evidence_correct": fraction(sum(row["grounded_correct"] for row in rows), len(rows)),
