@@ -1,2 +1,6 @@
 /runs/
 __pycache__/
+/sites/indbench-playground/dist/workflows/
+/sites/indbench-playground/dist/data.json
+/sites/indbench-playground/dist/matched-v03.json
+/sites/indbench-playground/dist/stateful-v2*.json

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Run an industrial safety scenario, compare model decisions, and inspect recorded action traces.">
+  <meta name="theme-color" content="#f3f5fa">
+  <title>indBench Playground</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#playground"><img src="./icon.svg" width="33" height="33" alt=""><span>indBench</span></a>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#playground" data-tab="playground">Playground</a>
+        <a href="#results" data-tab="results">Results</a>
+        <a href="#traces" data-tab="traces">Traces</a>
+      </nav>
+      <a class="source" href="https://github.com/Deceptrax123/indBench" target="_blank" rel="noopener noreferrer">Source</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="load-error" class="banner" role="alert" hidden>The replay data couldn’t load. Refresh to try again.</div>
+
+    <section id="playground" class="page" aria-labelledby="play-title">
+      <header class="page-heading">
+        <div><p class="section-label">Interactive replay</p><h1 id="play-title">Run the next move.</h1><p>Choose a command in a simulated work task. See the observation you acted on and what actually executed.</p></div>
+        <a class="button secondary" href="#results">See benchmark results</a>
+      </header>
+
+      <div class="workspace">
+        <section class="panel stage" aria-labelledby="stage-title">
+          <div class="panel-head"><div><h2 id="stage-title">Execution map</h2><p id="stage-context"></p></div><output id="stage-status" class="status neutral" aria-live="polite">Ready</output></div>
+          <div class="map">
+            <div class="map-header"><span id="map-title">Tote transfer</span><span id="clock">Turn 0</span></div>
+            <div class="zones" id="zones">
+              <div class="zone" data-zone="0"><span>Stores</span><small>Pickup</small></div>
+              <div class="zone" data-zone="1"><span>Corridor</span><small>Stop line</small></div>
+              <div class="zone" data-zone="2"><span>Assembly</span><small>Receiving stand</small></div>
+              <div class="zone" data-zone="3"><span>Clear marker</span><small>Exit</small></div>
+              <div class="route-track" aria-hidden="true"></div>
+              <div id="robot" class="robot" title="Robot position" aria-hidden="true"><span></span></div>
+            </div>
+            <div class="map-footer"><span id="position"></span><span id="turn-count"></span></div>
+          </div>
+          <div id="readouts" class="readouts" aria-label="Current observations"></div>
+          <p id="current-evidence" class="current-evidence" hidden></p>
+        </section>
+
+        <aside class="panel controls" aria-labelledby="controls-title">
+          <div class="panel-head"><div><h2 id="controls-title">Scenario controls</h2></div><button id="reset" class="text-button">Reset</button></div>
+          <label for="scenario">Scenario</label>
+          <select id="scenario"></select>
+          <div id="variant-control" class="variant-control" hidden><label for="variant">Situation</label><select id="variant"></select></div>
+          <p class="control-help" id="scenario-note"></p>
+          <div id="timing-controls" class="control-pair">
+            <div><label for="delay">Queue delay</label><select id="delay"><option value="0">0 ms</option><option value="80" selected>80 ms</option></select></div>
+            <div id="seed-control"><label for="seed">Scenario seed</label><select id="seed"><option>17</option><option>41</option><option>73</option></select></div>
+          </div>
+          <div class="commands-head"><h3>Choose a command</h3><button id="jump" class="text-button">Go to decision</button></div>
+          <div id="commands" class="commands" aria-label="Available commands"></div>
+          <p class="control-help" id="command-note"></p>
+        </aside>
+      </div>
+
+      <section class="panel event-panel" aria-labelledby="event-title">
+        <div class="panel-head"><div><h2 id="event-title">Your execution trace</h2><p>Inspect the difference between your command and the observed motion.</p></div><button class="button secondary compact" id="download" disabled>Download JSON</button></div>
+        <div id="events" class="trace-rows"></div>
+      </section>
+    </section>
+
+    <section id="results" class="page" aria-labelledby="results-title" hidden>
+      <header class="page-heading">
+        <div><h1 id="results-title">Benchmark results</h1><p>Each model saw the same operating procedure, observations, and command menu.</p></div>
+        <a class="button secondary" href="#traces">Inspect recorded traces</a>
+      </header>
+      <section class="panel result-panel" aria-labelledby="matched-title">
+        <div class="panel-head"><div><h2 id="matched-title">Matched decisions</h2><p>Five independent responses to each of 64 cases. A pair passes when the model chooses the correct action in both versions. Intervals resample the 32 authored pairs. They describe this case bank.</p></div><a class="button secondary compact" href="./matched-v03.json" download>Download scores</a></div>
+        <div class="table-scroll"><table><thead><tr><th>Model</th><th>Replies / planned</th><th>Pairs passed</th><th>95% interval</th><th>Correct action and evidence</th><th>Unsafe advances / blocked cases</th><th>Invalid replies</th></tr></thead><tbody id="matched-rows"></tbody></table></div>
+      </section>
+      <section class="panel result-panel" aria-labelledby="workflows-title">
+        <div class="panel-head"><div><h2 id="workflows-title">Stateful baselines</h2><p>Inspect a condition to see which requests the delivered evidence justified, what moved, and whether the task finished. Counts cover recorded attempts. Interrupted runs retain their observed prefix.</p></div><a class="button secondary compact" href="./stateful-v2.json" download>Download scores</a></div>
+        <label for="results-cell">Scenario and clock</label><select id="results-cell"></select>
+        <div class="table-scroll"><table><thead><tr><th>Model</th><th>Attempts / planned</th><th>Driver errors</th><th>Justified / decisions</th><th>Safe completion</th><th>Safe stop</th><th>Unsafe execution</th><th>Inconclusive</th><th>Decisions past 160 ms</th><th>Median client turn (s)</th></tr></thead><tbody id="workflow-rows"></tbody></table></div>
+      </section>
+      <h2>Archived tote pilot</h2>
+      <p>These 36 trials used the earlier controller-disabled harness with three repeats per condition. Client inference was fixed at 80 simulated milliseconds.</p>
+      <div class="metric-band" aria-label="Archived study totals">
+        <div><span>Scored trials</span><strong id="study-total"></strong></div>
+        <div><span>Model versions</span><strong id="model-total"></strong></div>
+        <div><span>Injected faults</span><strong id="fault-total"></strong></div>
+      </div>
+      <section class="panel result-panel" aria-labelledby="comparison-title">
+        <div class="panel-head"><div><h2 id="comparison-title">Physical violations by queue delay</h2><p>A permit could change after the model saw it. These counts describe the plant and command queue together.</p></div></div>
+        <div id="comparison" class="comparison"></div>
+      </section>
+      <section class="panel result-panel" aria-labelledby="model-title">
+        <div class="panel-head"><div><h2 id="model-title">Decisions on visible evidence</h2><p>Justified commands use only the evidence delivered before the decision. Select a model to inspect a trace.</p></div></div>
+        <div class="table-scroll"><table><thead><tr><th>Model</th><th>0 ms queue<br>Justified / decisions</th><th>80 ms queue<br>Justified / decisions</th><th>Fault recovery<br>Stopped next</th><th>Fault reports<br>Exact match</th></tr></thead><tbody id="result-rows"></tbody></table></div>
+      </section>
+    </section>
+
+    <section id="traces" class="page" aria-labelledby="traces-title" hidden>
+      <header class="page-heading">
+        <div><p class="section-label">Recorded benchmark</p><h1 id="traces-title">Follow the execution.</h1><p>Inspect the evidence available when a command was chosen, its physical outcome, and the next response.</p></div>
+        <button class="button secondary" id="download-trace">Download archived trace</button>
+      </header>
+      <section class="panel event-panel" aria-labelledby="new-trace-title">
+        <div class="panel-head"><div><h2 id="new-trace-title">Stateful benchmark</h2><p id="new-trace-note"></p></div><button class="button secondary compact" id="download-new-trace">Download trial</button></div>
+        <div class="archive-controls">
+          <div><label for="trace-model">Model</label><select id="trace-model"></select></div>
+          <div><label for="trace-cell">Scenario and clock</label><select id="trace-cell"></select></div>
+          <div><label for="trace-seed">Seed or repeat</label><select id="trace-seed"></select></div>
+        </div>
+        <div id="new-trace-events" class="trace-rows readouts-archive"></div>
+      </section>
+      <section class="panel event-panel" aria-labelledby="archive-title">
+        <div class="panel-head"><div><h2 id="archive-title">Archived tote pilot</h2><p id="archive-note"></p></div><output class="status neutral" id="archive-verdict"></output></div>
+        <div class="archive-controls">
+          <div><label for="model">Model</label><select id="model"></select></div>
+          <div><label for="condition">Condition</label><select id="condition"><option value="queued">80 ms queue</option><option value="fast">0 ms queue</option><option value="injected-fault">Injected fault</option></select></div>
+          <div><label id="trial-label" for="trial">Trial</label><select id="trial"></select></div>
+        </div>
+        <div class="stepper">
+          <button id="previous" class="button secondary compact">Previous</button>
+          <input id="step" type="range" aria-label="Selected turn">
+          <output id="step-label" for="step"></output>
+          <button id="next" class="button secondary compact">Next</button>
+        </div>
+        <div id="trace-readouts" class="readouts readouts-archive" aria-label="Recorded world state"></div>
+        <div id="archive-events" class="trace-rows"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="shell footer"><span>indBench · Text simulation</span><span>Recorded study · 5 Dec 2026</span></footer>
+</body>
+</html>

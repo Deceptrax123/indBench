@@ -71,3 +71,12 @@ python3 -B audits/summarize_release.py runs/matched-study runs/stateful-study --
 ```
 
 Use `--latency-mode fixed --inference-ms 80 --queue-ms 0` and `--queue-ms 80` for the controlled timing comparison. Use `--latency-mode measured --latency-scale 1` for end-to-end client timing. Each replay log contains the prompts, raw replies, turn observations, and final audit.
+
+## Open the Playground locally
+
+```bash
+python3 -B sites/indbench-playground/build_data.py
+python3 -m http.server 8080 --bind 127.0.0.1 --directory sites/indbench-playground/dist
+```
+
+Open `http://127.0.0.1:8080/`. The build reads the sanitized results included in the repository.
