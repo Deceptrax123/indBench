@@ -1,4 +1,4 @@
-# indBench
+# Decision making in the Physical World
 
 Use Python 3.10 or newer.
 
