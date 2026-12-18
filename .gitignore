@@ -4,3 +4,10 @@ __pycache__/
 /sites/indbench-playground/dist/data.json
 /sites/indbench-playground/dist/matched-v03.json
 /sites/indbench-playground/dist/stateful-v2*.json
+/sites/indbench-playground/dist/.taste-skill/
+/sites/indbench-playground/dist/cases.json
+/sites/indbench-playground/dist/timing.json
+/sites/indbench-playground/indBench.html
+/sites/indbench-playground/embodied-judgment.html
+/sites/indbench-playground/dist/task-lab-v1.json
+/sites/indbench-playground/dist/speed-v1.json

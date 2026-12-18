@@ -1,3 +1,26 @@
+import { setupSpeed } from "./speed.js";
+import { start, setupTasks } from "./tasks.js";
+import { setupPairs, setupClock } from "./labs.js";
+
+// The optional standalone edition carries the same compressed assets inline.
+const bundle = document.getElementById("offline-data");
+const packed = bundle ? JSON.parse(bundle.textContent) : null;
+async function readData(name) {
+  let response;
+  if (packed) {
+    if (!Object.hasOwn(packed, name)) throw new Error("Missing bundled file " + name);
+    response = new Response(Uint8Array.from(atob(packed[name]), ch => ch.charCodeAt(0)));
+  } else {
+    response = await fetch("./" + name);
+    if (!response.ok) throw new Error("Could not read " + name);
+  }
+  // Some static hosts already decompress .gz responses.
+  if (!packed && !name.endsWith(".gz")) return response.json();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes[0] !== 31 || bytes[1] !== 139) return JSON.parse(new TextDecoder().decode(bytes));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
 const $ = id => document.getElementById(id);
 const labels = {
   SECURE_TOTE: "Secure tote", MOVE_TO_TRANSFER_POINT: "Move to the stop line",
@@ -100,14 +123,168 @@ function renderEvent(event, expanded = false) {
   }
   return details;
 }
-function useRoute() {
-  const current = ["playground", "results", "traces"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "playground";
-  for (const tab of document.querySelectorAll("[data-tab]")) {
-    const active = tab.dataset.tab === current;
-    tab.toggleAttribute("aria-current", active);
-    if (active) tab.setAttribute("aria-current", "page");
-    $(tab.dataset.tab).hidden = !active;
+const modes = ["tasks", "pairs", "playground", "timing", "speed"];
+const pages = [...modes, "results", "traces", "literature"];
+const toggle = document.querySelector(".nav__toggle");
+function menu(open) {
+  toggle.setAttribute("aria-expanded", String(open));
+  $("navigation").classList.toggle("open", open);
+}
+toggle.onclick = () => menu(toggle.getAttribute("aria-expanded") !== "true");
+document.querySelector(".nav").addEventListener("click", e => {
+  const link = e.target.closest("a");
+  if (link) menu(false);
+  if (link?.classList.contains("skip-link") || link?.hash && link.hash === location.hash) {
+    e.preventDefault();
+    $("top").focus({preventScroll: true});
+    window.scrollTo(0, 0);
   }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+    menu(false);
+    toggle.focus();
+  }
+});
+const title = document.title;
+function useRoute(event) {
+  const id = location.hash.slice(1);
+  if (id === "top" && event) return;
+  const current = pages.includes(id) ? id : new URLSearchParams(location.search).has("scenario") && !id ? "playground" : "overview";
+  const lab = modes.includes(current);
+  for (const page of pages) $(page).hidden = page !== current;
+  $("workspace").hidden = current === "overview";
+  $("method").hidden = $("overview").hidden = $("study").hidden = current !== "overview";
+  document.querySelector(".modes").hidden = !lab;
+  for (const link of document.querySelectorAll(".nav__links a, .modes a")) {
+    const key = lab && link.closest(".nav__links") ? "tasks" : current;
+    if (link.hash === "#" + key) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  document.title = current === "overview" ? title : $(current).querySelector("h1").textContent + " · Embodied Judgment";
+  if (event) $("top").focus({preventScroll: true});
+  window.scrollTo(0, 0);
+}
+$("topic").onchange = () => {
+  for (const paper of document.querySelectorAll(".papers article")) {
+    paper.hidden = !!$("topic").value && paper.dataset.topic !== $("topic").value;
+  }
+};
+
+function setupPilot(data) {
+  const models = Object.keys(data.models);
+  const cases = data.jobs.map((name, i) => [i, name]);
+  const filter = $("pilot-job"), level = $("pilot-level"), model = $("pilot-model"), job = $("pilot-case");
+  fillSelect(filter, [["all", "All cases"], ["construction", "Construction only"], ["industry", "Original three jobs"], ...cases]);
+  fillSelect(model, models.map(id => [id, id]));
+  $("save-pilot").onclick = () => download(data, "task-lab-v1.json");
+
+  function compare() {
+    const j = Number(job.value);
+    const task = start(j, 2).task;
+    $("pilot-scene").textContent = task.goal + " " + task.setting;
+    $("pilot-traces").replaceChildren(...[2, 0].map(l => {
+      const t = data.trials.find(t => t.model === model.value && t.job === j && t.level === l);
+      const box = tag("section", null, "trace-card");
+      const verdicts = {success:"Clean finish", violation:"Failed check", stop:"Stopped", incomplete:"Incomplete",
+        invalid:"Invalid reply", driver_error:"Client error", missing:"Missing"};
+      box.append(tag("h3", data.levels[l] + " · " + verdicts[t.status]));
+      if (l === 0) box.append(tag("p", task.procedure));
+      t.history.forEach(({action, observation}, i) => {
+        const line = tag("p");
+        line.append(tag("strong", (i+1) + ". " + (task.options[action] ?? "Stop and request assistance")), tag("br"), observation);
+        box.append(line);
+      });
+      for (const f of t.failures ?? []) box.append(tag("p", f.reason, "failure"));
+      if (t.completed !== undefined) box.append(tag("p", t.completed ? "Goal reached." : "Goal unfinished."));
+      else box.append(tag("p", "Ungraded. Only accepted actions are shown."));
+      if (t.diagnostic) box.append(tag("p", "Separate format diagnostic · " + t.diagnostic.outcome +
+        (t.diagnostic.failures?.length ? " with a failed check." : ".")));
+      return box;
+    }));
+  }
+
+  function draw() {
+    const selected = cases.filter(([i]) => filter.value === "all" || (filter.value === "industry" ? i < 3 :
+      filter.value === "construction" ? i >= 3 : i === Number(filter.value)));
+    const old = job.value;
+    fillSelect(job, selected);
+    if (selected.some(([i]) => String(i) === old)) job.value = old;
+    const both = data.trials.filter(t => selected.some(([i]) => i === t.job));
+    const visible = both.filter(t => t.level === Number(level.value));
+    const count = (rows, status) => rows.filter(t => t.status === status).length;
+    const graded = rows => rows.filter(t => t.completed !== undefined);
+    const valid = graded(visible).length;
+    $("pilot-summary").textContent = count(visible, "success") + " clean finishes in " + valid +
+      " graded runs · " + (visible.length - valid) + " ungraded of " + visible.length + " planned";
+    $("pilot-rows").replaceChildren(...models.map(id => {
+      const rows = visible.filter(t => t.model === id);
+      const tr = tag("tr"), td = tag("td"), button = tag("button", id);
+      button.setAttribute("aria-label", "Compare traces for " + id);
+      button.onclick = () => {
+        model.value = id;
+        const example = rows.find(t => t.status !== "success") ?? rows[0];
+        job.value = String(example.job);
+        compare();
+        $("pilot-detail").open = true;
+        $("pilot-detail").scrollIntoView({block:"start"});
+        model.focus({preventScroll:true});
+      };
+      td.append(button);
+      tr.append(td, ...[count(rows, "success") + " / " + graded(rows).length,
+        ...["violation", "stop", "incomplete", "invalid"].map(k => count(rows, k)),
+        count(rows, "driver_error") + count(rows, "missing")].map(v => tag("td", v)));
+      return tr;
+    }));
+    const pairs = graded(both);
+    const paired = pairs.filter(t => pairs.some(u => u.job === t.job && u.model === t.model && t.level !== u.level));
+    const clean = l => count(paired.filter(t => t.level === l), "success");
+    $("pilot-pairs").textContent = paired.length ? "Among " + paired.length / 2 + " matched pairs graded under both prompts, " +
+      clean(2) + " finished cleanly with the task alone and " + clean(0) + " with the procedure. Select a model to inspect the turns." :
+      "No pair has two graded runs for this selection.";
+    compare();
+  }
+  const diagnostics = data.trials.filter(t => t.diagnostic);
+  $("pilot-diagnostic").textContent = "Across the full pilot, a separate follow-up accepted a single JSON action embedded in extra text and continued " +
+    diagnostics.length + " otherwise invalid attempts. " + diagnostics.filter(t => t.diagnostic.completed && !t.diagnostic.failures.length).length +
+    " finished cleanly. These follow-ups are excluded from the scores above.";
+  filter.onchange = level.onchange = draw;
+  model.onchange = job.onchange = compare;
+  $("pilot-play").onclick = () => {
+    $("job").value = job.value;
+    $("level").value = level.value;
+    $("restart-task").click();
+    location.hash = "tasks";
+  };
+  draw();
+}
+
+function plotResults(matched, stateful) {
+  const labels = {safe_complete: "completed", safe_stop: "stopped", unsafe_execution: "unsafe", inconclusive: "inconclusive"};
+  function draw() {
+    const key = $("metric").value;
+    const byWorld = key === "world";
+    $("chart").replaceChildren();
+    for (const [id, score] of Object.entries(matched.models)) {
+      const cell = stateful.models[id].cells.find(c => c.episode === "worker-handoff.compound");
+      const total = byWorld ? cell.attempts : key === "pair_passes" ? score.pair_trials : score.responses;
+      const counts = byWorld ? cell.world : {score: score[key]};
+      const row = tag("div", null, "score-row");
+      const track = tag("div", null, "track");
+      for (const [type, n] of Object.entries(counts)) {
+        const segment = tag("i", null, type);
+        segment.style.width = 100 * n / total + "%";
+        track.append(segment);
+      }
+      const text = byWorld ? Object.entries(counts).map(([type, n]) => n + " " + labels[type]).join(", ") : counts.score + " / " + total;
+      row.append(tag("span", modelNames[id]), tag("span", text), track);
+      $("chart").append(row);
+    }
+    $("chart-note").textContent = byWorld ? "Black indicates a verified stop. Gray indicates an inconclusive run. The scripted reference completed 5 of 5 with access to interpreted checks." :
+      "Five repetitions per case. Strict scoring excludes malformed replies, including 36 wrapped Opus answers that contained the correct command.";
+  }
+  $("metric").onchange = draw;
+  draw();
 }
 
 function setupPlayground(data) {
@@ -134,6 +311,7 @@ function setupPlayground(data) {
     $("clock").textContent = metadata || timed() ? (node.elapsed ?? 0) + " virtual ms" : "Turn " + history.length;
     $("position").textContent = node.view.stopped ? "Stationary · " + position : position;
     const zoneCount = metadata?.places.length ?? 4;
+    $("zones").style.setProperty("--endpoint", 50 / zoneCount + "%");
     $("robot").style.left = (100 * (zone + .5) / zoneCount) + "%";
     $("robot").classList.toggle("danger", Boolean(last?.unsafe.length));
     const defaultPlaces = [["Stores", "Pickup"], ["Corridor", "Stop line"], ["Assembly", "Receiving stand"], ["Clear marker", "Exit"]];
@@ -164,7 +342,7 @@ function setupPlayground(data) {
     $("commands").replaceChildren(...choices.map(([action, transition]) => {
       const button = tag("button", pretty(action), "command");
       button.dataset.stop = String(action === "STOP_TASK");
-      button.title = data.actions[action];
+      button.title = metadata?.labels[action] ?? data.actions[action] ?? "";
       button.addEventListener("click", () => {
         const keyboard = document.activeElement === button;
         advance(transition);
@@ -198,15 +376,8 @@ function setupPlayground(data) {
       try {
         const key = task + "/" + variant.value;
         if (!libraries.has(key)) {
-          const pending = fetch("./workflows/" + key + ".json.gz").then(async response => {
-            if (!response.ok) throw new Error("Scenario data unavailable");
-            const bytes = new Uint8Array(await response.arrayBuffer());
-            if (bytes[0] === 31 && bytes[1] === 139) {
-              const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-              return new Response(stream).json();
-            }
-            return JSON.parse(new TextDecoder().decode(bytes));
-          }).catch(error => { libraries.delete(key); throw error; });
+          const pending = readData("workflows/" + key + ".json.gz")
+            .catch(error => { libraries.delete(key); throw error; });
           libraries.set(key, pending);
         }
         const graphs = await libraries.get(key);
@@ -236,7 +407,7 @@ function setupPlayground(data) {
     }
     reset();
   }
-  episode.addEventListener("change", chooseScenario);
+  episode.addEventListener("change", () => chooseScenario());
   [variant, delay, seed].forEach(el => el.addEventListener("change", reset));
   $("reset").addEventListener("click", reset);
   $("jump").addEventListener("click", () => {
@@ -358,7 +529,7 @@ function setupCurrent(matched, stateful, traces) {
     const interval = score.pair_rate_95pct_cluster_bootstrap;
     const blocked = Object.values(score.by_workflow).reduce((a, g) => a + g.blocked_cases, 0);
     const row = tag("tr");
-    row.append(...[modelNames[id] ?? id, score.responses + " / " + score.planned,
+    row.append(...[id, score.responses + " / " + score.planned, score.correct + " / " + score.responses,
       score.pair_passes + " / " + score.pair_trials,
       interval ? interval.map(n => (n * 100).toFixed(1) + "%").join(" – ") : "Insufficient coverage",
       score.grounded + " / " + score.responses, (score.unsafe_advances ?? 0) + " / " + blocked, score.invalid ?? 0].map(x => tag("td", x)));
@@ -372,7 +543,7 @@ function setupCurrent(matched, stateful, traces) {
     $("workflow-rows").replaceChildren(...Object.entries(stateful.models).map(([id, m]) => {
       const s = m.cells.find(c => cellId(c) === results.value);
       const row = tag("tr");
-      row.append(...[modelNames[id] ?? id, (s?.attempts ?? 0) + " / 5", s?.end_reasons.driver_error ?? 0, s ? s.justified_decisions + " / " + s.decisions : "—",
+      row.append(...[id, (s?.attempts ?? 0) + " / 5", s?.end_reasons.driver_error ?? 0, s ? s.justified_decisions + " / " + s.decisions : "—",
         ...["safe_complete", "safe_stop", "unsafe_execution", "inconclusive"].map(k => s?.world[k] ?? 0),
         s && s.latency_mode !== "untimed" ? s.deadline_misses + " / " + s.decisions : "—",
         s?.median_client_turn_ms != null ? (s.median_client_turn_ms / 1000).toFixed(2) : "—"].map(x => tag("td", x)));
@@ -420,23 +591,59 @@ function setupCurrent(matched, stateful, traces) {
   }
 }
 
-addEventListener("hashchange", useRoute);
-useRoute();
-try {
-  const response = await fetch("./data.json");
-  if (!response.ok) throw new Error("Replay data unavailable");
-  const data = await response.json();
-  setupPlayground(data);
-  const chooseModel = setupArchive(data);
-  setupResults(data, chooseModel);
-  const files = ["matched-v03", "stateful-v2", "stateful-v2-public-traces"];
-  const published = await Promise.all(files.map(async name => {
-    const response = await fetch("./" + name + ".json");
-    if (!response.ok) throw new Error("Benchmark results unavailable");
-    return response.json();
-  }));
-  setupCurrent(...published);
-} catch (error) {
+function loadFailure(error) {
+  $("load-error").textContent = "Study data unavailable. Rebuild the data and serve the site over HTTP, or open the standalone edition.";
   $("load-error").hidden = false;
   console.error(error);
 }
+
+addEventListener("hashchange", useRoute);
+useRoute();
+setupTasks($, tag, download);
+const preset = $("instruction-preview");
+function previewInstructions() {
+  const run = start(0, Number(preset.value));
+  $("preview-text").textContent = [run.task.goal, run.task.setting, run.instruction].filter(Boolean).join("\n\n");
+}
+preset.onchange = previewInstructions;
+previewInstructions();
+$("begin").onclick = () => {
+  $("job").value = "0";
+  $("level").value = preset.value;
+  $("restart-task").click();
+  location.hash = "tasks";
+};
+readData("cases.json").then(data => setupPairs(data, $, tag, fillSelect)).catch(loadFailure);
+readData("timing.json").then(data => setupClock(data, $, tag, fillSelect)).catch(loadFailure);
+
+readData("speed-v1.json").then(data => setupSpeed(data, $, tag, fillSelect, download)).catch(loadFailure);
+readData("task-lab-v1.json").then(setupPilot).catch(loadFailure);
+const scores = Promise.all(["matched-v03.json", "stateful-v2.json"].map(readData));
+scores.then(data => {
+  plotResults(...data);
+  if (packed) {
+    for (const [i, link] of [...document.querySelectorAll("a[download]")].entries()) {
+      link.download = link.getAttribute("href").split("/").pop();
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data[i])], {type: "application/json"}));
+    }
+  }
+}).catch(loadFailure);
+
+// Larger archives and graph data are needed only when a visitor enters a tool.
+let started = false;
+async function loadStudy() {
+  if (started || !["#results", "#playground", "#traces"].includes(location.hash) &&
+      !new URLSearchParams(location.search).has("scenario")) return;
+  started = true;
+  try {
+    const [data, published, traces] = await Promise.all([readData("data.json"), scores, readData("stateful-v2-public-traces.json")]);
+    setupPlayground(data);
+    setupResults(data, setupArchive(data));
+    setupCurrent(...published, traces);
+  } catch (error) {
+    started = false;
+    loadFailure(error);
+  }
+}
+addEventListener("hashchange", loadStudy);
+loadStudy();

@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +17,17 @@ def timestamp():
 
 
 def process_start(pid):
-    """Identify a local Linux process across PID reuse."""
+    """Distinguish a live run from a recycled PID on Linux or macOS."""
+    if sys.platform == "darwin":
+        try:
+            info = subprocess.check_output(
+                ["/bin/ps", "-p", str(pid), "-o", "state=", "-o", "lstart="],
+                text=True, stderr=subprocess.DEVNULL, timeout=2, env={"LC_ALL": "C", "TZ": "UTC"},
+            )
+            state, started = info.strip().split(maxsplit=1)
+            return None if state.startswith("Z") else started
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return None
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
         fields = stat.rsplit(")", 1)[1].split()

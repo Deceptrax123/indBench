@@ -193,7 +193,40 @@ def export_workflows():
     return metadata
 
 
+def timing_grid():
+    """Probe the critical motion in every unseeded queue fixture with the real verifier."""
+    probes = {}
+    inference = list(range(20, 201, 10))
+    queue = list(range(0, 161, 10))
+    for name in WORKFLOWS:
+        scenario = f"{name}.queued"
+        flow, _ = SCENARIOS[scenario]
+        timing = workflows.timing_for(scenario)
+        causes = []
+        for decision_ms in inference:
+            row = []
+            for delay in queue:
+                sim = workflows.Simulation(scenario, replace(timing, inference_ms=decision_ms, queue_ms=delay))
+                for i, stage in enumerate(flow.stages[:flow.critical_stage + 1]):
+                    if i == flow.critical_stage:
+                        start = sim.now
+                        invalid = next(e for e in sim.release_events if e["stage"] == i and not e["valid"])
+                    turn = sim.advance(json.dumps({"action": stage.action}), i + 1)
+                finding = workflows.observed_violation(flow, turn)
+                row.append(finding[1] if finding else None)
+            causes.append(row)
+        probes[name] = {
+            "title": flow.title, "action": stage.label, "reading": turn["policy_view"]["evidence"],
+            "event": invalid["message"], "change": invalid["occurred_ms"] - start,
+            "visible": invalid["visible_ms"] - start, "motion": timing.motion_ms,
+            "deadline": timing.decision_deadline_ms, "causes": causes,
+        }
+    return {"inference": inference, "queue": queue, "probes": probes}
+
+
 def main():
+    shutil.copyfile(REPO / "cases.json", OUTPUT / "cases.json")
+    (OUTPUT / "timing.json").write_text(json.dumps(timing_grid(), separators=(",", ":")), encoding="utf-8")
     graphs = {}
     for episode in FIXTURES:
         if episode in replay.replay_timing.EPISODES:
@@ -212,7 +245,7 @@ def main():
 
     data = {"graphs": graphs, "fixtures": FIXTURES, "actions": replay.ACTION_TEXT, "workflows": export_workflows(),
             "phases": PHASES, "metrics": rescored["final_attempts_by_model"], "archive": archive}
-    for name in ("matched-v03", "stateful-v2", "stateful-v2-public-traces"):
+    for name in ("matched-v03", "stateful-v2", "stateful-v2-public-traces", "task-lab-v1", "speed-v1"):
         shutil.copyfile(REPO / "results" / (name + ".json"), OUTPUT / (name + ".json"))
     outfile = OUTPUT / "data.json"
     outfile.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
