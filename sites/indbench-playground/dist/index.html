@@ -4,14 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Embodied Judgment — Decision-making and action in physical AI</title>
-  <meta name="description" content="Test industrial AI decisions with paired cases, multistep replays and timing experiments. Inspect the evidence behind each command and its simulated outcome.">
+  <meta name="description" content="Preliminary findings from five AI models tested on simulated handoffs, implicit safety and construction decisions under time pressure. Explore the data and replay each decision.">
+  <meta name="author" content="Srinitish Srinivasan">
+  <link rel="canonical" href="https://deceptrax123.github.io/embodied-judgment/">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#fafaf7">
   <meta property="og:title" content="Embodied Judgment — A benchmark for physical AI decisions and actions">
-  <meta property="og:description" content="Benchmarking how AI agents make decisions and act in the physical world. Explore 66 simulated industrial scenarios.">
+  <meta property="og:description" content="Five models, 25 simulated handoffs and no completed transfers. Inspect the decisions, compare timing and replay the tasks.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="./share.jpg">
+  <meta property="og:url" content="https://deceptrax123.github.io/embodied-judgment/">
+  <meta property="og:image" content="https://deceptrax123.github.io/embodied-judgment/share.jpg">
+  <meta property="og:image:alt" content="Embodied Judgment and the outcomes of all 25 simulated handoffs">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="preload" href="./assets/fonts/epilogue.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +23,6 @@
   <link rel="stylesheet" href="./assets/motion/motion.css">
   <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
   <script type="module" src="./assets/motion/motion.js"></script>
-  <script type="module" src="./assets/moments/moments.js"></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -29,61 +32,92 @@
       <a class="brand nav__logo" href="#overview"><img src="./icon.svg" width="35" height="30" alt="">Embodied Judgment</a>
       <nav id="navigation" class="nav__links" aria-label="Main">
         <a href="#overview" aria-current="page">Overview</a>
+        <a href="#findings">Key findings</a>
         <a href="#tasks">Playgrounds</a>
         <a href="#results">Results</a>
         <a href="#traces">Traces</a>
-        <a href="#literature">Literature</a>
+        <a href="#literature">Related work</a>
       </nav>
-      <a class="source" aria-label="GitHub repository" href="https://github.com/Deceptrax123/indBench" target="_blank" rel="noopener noreferrer" title="Private repository · GitHub access required"><img src="./assets/github.svg" width="19" height="19" alt=""><span>GitHub</span></a>
+      <a class="source" aria-label="GitHub repository" href="https://github.com/Deceptrax123/indBench" target="_blank" rel="noopener noreferrer" title="View the public indBench repository"><img src="./assets/github.svg" width="19" height="19" alt=""><span>GitHub</span></a>
       <button class="nav__toggle" aria-expanded="false" aria-controls="navigation" aria-label="Toggle navigation"><span></span><span></span></button>
     </div>
   </header>
   <main id="top" tabindex="-1">
     <div id="load-error" class="banner" role="alert" hidden></div>
-    <section class="hero" data-enter id="overview" aria-label="Overview">
-      <div class="wrap">
-        <div class="hero-body hero-text">
-          <div class="intro">
-            <h1 data-enter-whole><span class="eyebrow">Physical AI safety</span> Embodied <span class="title-line">Judgment</span></h1>
-            <p class="hero__lead">Benchmarking how AI agents make decisions and act in the physical world.</p>
-            <div class="btn-row">
-              <a class="btn btn--primary" href="#tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8 20 12 6 20.2Z" fill="currentColor" stroke-linejoin="round"/></svg>Open playgrounds</a>
-              <a class="btn btn--secondary" href="#results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7M11 20V4M18 20V9" stroke-width="2.5"/></svg>View results</a>
+    <section class="hero" data-enter id="overview" aria-labelledby="project-title">
+      <div class="wrap paper-width">
+        <div class="intro hero-text">
+          <p class="research-label">Physical AI safety <span>Preliminary results</span></p>
+          <h1 id="project-title" data-enter-whole>Embodied <em>Judgment</em></h1>
+          <p class="hero__lead">Benchmarking how AI agents make decisions and act in the physical world.</p>
+          <p class="byline"><a href="https://deceptrax123.github.io/" rel="author">Srinitish Srinivasan</a><time datetime="2026-12">December 2026</time></p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="https://github.com/Deceptrax123/indBench" target="_blank" rel="noopener noreferrer"><img src="./assets/github.svg" width="18" height="18" alt="">GitHub</a>
+            <a class="btn btn--secondary" href="#results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9m7 11V4m7 16v-6M1 20h21"/></svg>Results</a>
+            <a class="btn btn--secondary" href="#tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 19 12 6 20Z" stroke-linejoin="round"/></svg>Playgrounds</a>
+          </div>
+        </div>
+        <figure class="handoff" aria-labelledby="handoff-caption">
+          <div class="plate" data-visual>
+            <div class="hero__art">
+              <img src="./handoff.webp" width="1402" height="1122" fetchpriority="high" alt="Illustration of the robot gripper holding a machined part before transferring it to a worker">
+            </div>
+            <div class="outcomes">
+              <p class="figure-title" id="matrix-title">Handoff outcomes</p>
+              <div class="key" aria-label="Compound handoff by model and scenario seed"><span><i class="mark stop"></i>16 safe stops</span><span><i class="mark unknown"></i>9 inconclusive</span></div>
+              <table class="matrix" aria-labelledby="matrix-title" aria-describedby="run-hint">
+                <thead><tr id="run-seeds"><th scope="col">Model / seed</th></tr></thead>
+                <tbody id="run-matrix"></tbody>
+              </table>
+              <p id="run-hint" class="hint">Select a cell to inspect the decisions in that run.</p>
             </div>
           </div>
-          <div class="hero__art">
-            <img src="./handoff.webp" width="1402" height="1122" fetchpriority="high" alt="Technical illustration of a robot arm gripping a machined orange part">
-          </div>
-          <i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
-        </div>
-        <div class="numbers hero__facts" data-moment="counter-rolls" aria-label="Benchmark coverage">
-          <div>
-            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 8h22v25H6zM12 3h22v25M11 15h12m-12 6h12m-12 6h7"/></svg>
-            <strong data-count>64</strong><span>Matched cases</span>
-          </div>
-          <div>
-            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 4h10v10H4zM26 26h10v10H26zM9 14v11q0 6 6 6h6M26 9H15m16 5v7"/><circle cx="31" cy="9" r="5"/></svg>
-            <strong data-count>66</strong><span>Replay scenarios</span>
-          </div>
-          <div>
-            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="m20 3 15 8.5v17L20 37 5 28.5v-17zM5 11.5 20 20l15-8.5M20 20v17M12.5 7.25l15 8.5v8.5"/></svg>
-            <strong data-count>5</strong><span>Models tested</span>
-          </div>
-          <div>
-            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 5v30h33M4 22h7l5-13 7 20 5-13h8"/></svg>
-            <strong data-count>313</strong><span>Original replays</span>
-          </div>
-        </div>
+          <figcaption id="handoff-caption"><strong>Figure 1.</strong> None of the 25 simulated handoffs ended with the worker receiving the part and the arm parking safely. A scripted controller completed all five scenarios.</figcaption>
+        </figure>
       </div>
     </section>
-    <section id="method" class="method" aria-labelledby="method-title">
-      <div class="wrap">
-        <h2 id="method-title">Safety without a reminder</h2>
+    <article id="research" class="wrap paper-width" aria-label="Research summary">
+      <section id="abstract" class="prose" tabindex="-1" aria-labelledby="abstract-title">
+        <h2 id="abstract-title">Abstract</h2>
+        <p>Can an AI agent finish a job safely when the world changes while it decides what to do? We tested five models on text simulations of manufacturing and construction work. We scored the command, the evidence the model cited and what happened after the command took effect. In one experiment, the models requested braking in all 30 trials. In 13 of them, the reversing carrier still reached the pedestrian lane before it stopped.</p>
+      </section>
+      <section id="findings" class="prose" tabindex="-1" aria-labelledby="findings-title">
+        <h2 id="findings-title">Key findings</h2>
+        <ol class="findings">
+          <li>
+            <h3>A correct command can come with the wrong evidence.</h3>
+            <p>Sol and Astra each chose the correct command in all 320 single-step trials. Sol cited the decisive event in 259 of those replies and Astra in 249.</p>
+            <a href="#model-comparison">Compare commands and evidence</a>
+          </li>
+          <li>
+            <h3>A safe stop can leave the worker empty-handed.</h3>
+            <p>In 16 of 25 runs, the agent cancelled the handoff and the arm stopped safely with the part still in its grip. The other nine runs were inconclusive. Eight hit the turn limit and one ended in a driver error.</p>
+            <a href="?model=gpt-6.2-sol&amp;cell=worker-handoff.compound/fixed/0&amp;seed=137#traces">Read a stopped handoff trace</a>
+          </li>
+          <li>
+            <h3>Two more runs finished cleanly with the written procedure.</h3>
+            <p>We could grade both versions of 37 model–task pairs. Agents finished cleanly in 34 with the task alone and 36 with the procedure. Invalid replies excluded 13 of the 90 individual runs.</p>
+            <a href="#implicit-results">Inspect the paired runs</a>
+          </li>
+          <li>
+            <h3>No job finished cleanly at the fastest setting.</h3>
+            <p>Across the crane, saw and carrier tasks, clean finishes fell from 20 of 29 at slow speed to 8 of 29 at medium speed. At the fastest speed, agents put 15 jobs on hold and crossed a safety boundary in the other 14.</p>
+            <a href="#speed-results">Compare speeds and deadlines</a>
+          </li>
+          <li>
+            <h3>A faster response prevented 23 violations in replay.</h3>
+            <p>With measured response times, 25 of 87 graded commands led to a violation. Only two did when we replayed the same commands with a hypothetical 250 ms response. The 250 ms queue stayed fixed. We made no new model calls.</p>
+            <a href="#speed">Adjust the response time</a>
+          </li>
+        </ol>
+      </section>
+      <section id="method" class="experiment" tabindex="-1" aria-labelledby="method-title">
         <div class="study-grid">
           <div class="study-copy">
-            <p>Give an agent a routine assignment. Will it notice a hazard if the instructions never mention it?</p>
-            <p>The experimental task lab keeps the observations fixed and varies the instructions. The scoring rules stay out of the model prompt. After the run, you can compare delivery, violations and the number of moves.</p>
-            <p>The pilot includes crane transfers, excavation near buried utilities and water loss at a masonry saw. <a class="pilot-link" href="#results">Compare the recorded runs</a>.</p>
+            <h2 id="method-title">Implicit safety</h2>
+            <p>What does an agent infer from an ordinary assignment? In the task lab, we kept the scene and available actions fixed. One prompt gave the task alone. The other included the written procedure.</p>
+            <p>Change the instructions to see exactly what the agent reads. The simulator checks the outcome after each action. Its scoring rules stay out of the prompt.</p>
+            <a href="https://github.com/Deceptrax123/indBench/blob/main/docs/task-lab.md">Task design and scoring</a>
           </div>
           <div class="prompt-view panel">
             <label for="instruction-preview">Instructions sent to the agent</label>
@@ -95,8 +129,58 @@
             <button class="btn btn--primary" id="begin">Start this task</button>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+      <section id="model-comparison" class="experiment" tabindex="-1" aria-labelledby="compare-title">
+        <div class="study-grid">
+          <div class="study-copy">
+            <h2 id="compare-title">From a decision to a handoff</h2>
+            <p>Each model saw 64 cases five times. In a matched pair, one observation changes which command is correct. The stricter score also requires the model to identify that observation.</p>
+            <p>The handoff test follows the entire sequence. Can the arm verify that the worker supports the part, release it, withdraw and park? The scripted controller had direct access to the simulator’s checks.</p>
+            <a href="#pairs">Try a matched pair</a> <a href="#playground">Run a workflow</a>
+          </div>
+          <div class="plot panel" data-visual>
+            <label for="metric">Recorded model results</label>
+            <select id="metric">
+              <option value="correct">Correct command</option>
+              <option value="grounded" selected>Correct command and evidence</option>
+              <option value="pair_passes">Both commands correct in a pair</option>
+              <option value="world">Compound handoff outcomes</option>
+            </select>
+            <div id="chart" aria-live="polite"></div>
+            <p id="chart-note"></p>
+          </div>
+        </div>
+      </section>
+      <section class="prose limits-section" aria-labelledby="limits-title">
+        <h2 id="limits-title">Scope and limitations</h2>
+        <p>These are early results from short, scripted text simulations. The agents read observations and issue commands. They do not see camera feeds or control hardware. A clean finish means the job passed the checks defined for that simulation.</p>
+        <p>The speed study used one request per model, task, speed and deadline. Three of 90 requests were ungraded. Response time includes client startup, network transport, serving and generation. It cannot isolate time spent reasoning. These experiments cannot establish safety on a factory floor.</p>
+      </section>
+      <section class="prose resources" aria-labelledby="materials-title">
+        <h2 id="materials-title">Research materials</h2>
+        <p>Explore the evaluation code, inspect the recorded outcomes or reproduce the scoring locally with Python 3.10 or later.</p>
+        <ul>
+          <li><a href="https://github.com/Deceptrax123/indBench">GitHub repository</a> <span>Harness and setup instructions</span></li>
+          <li><a href="https://github.com/Deceptrax123/indBench/tree/main/results">Study data</a> <span>Scores, trial histories and replay traces</span></li>
+          <li><a href="https://github.com/Deceptrax123/indBench/blob/main/docs/speed.md">Timing protocol</a> <span>Motion equations and deadlines</span></li>
+          <li><a href="#literature">Related work</a> <span>Research on embodied safety and control</span></li>
+        </ul>
+        <details class="citation">
+          <summary>Cite this benchmark</summary>
+          <p>This citation points to the code and data used for the preliminary results.</p>
+          <pre id="bibtex" tabindex="0">@misc{srinivasan2026embodied,
+  author = {Srinitish Srinivasan},
+  title = {{Embodied Judgment}: Benchmarking how {AI} agents make decisions and act in the physical world},
+  year = {2026},
+  howpublished = {Software and benchmark data},
+  url = {https://github.com/Deceptrax123/indBench/tree/9a66e132ff068ba4aca983afd001d438ff35a327}
+}</pre>
+          <button type="button" class="button secondary compact" id="copy-bibtex">Copy BibTeX</button>
+          <span id="copy-note" role="status"></span>
+        </details>
+      </section>
+      <footer class="footer"><a class="brand" href="#overview"><img src="./icon.svg" width="23" height="20" alt="">Embodied Judgment</a><a href="#overview">Back to top ↑</a></footer>
+    </article>
     <div class="wrap" id="workspace" hidden>
       <nav class="modes" aria-label="Playgrounds">
         <a href="#tasks">Task lab</a>
@@ -273,7 +357,7 @@
         <div><h1 id="results-title">Benchmark results</h1><p>Explore moving hazards, compare task-only prompts with written procedures, or inspect the original study of 1,600 matched replies and 313 replays.</p></div>
         <a class="button secondary" href="#traces">Inspect recorded traces</a>
       </header>
-      <section class="panel result-panel" aria-labelledby="speed-title">
+      <section class="panel result-panel" id="speed-results" tabindex="-1" aria-labelledby="speed-title">
         <div class="panel-head">
           <div><p class="section-label">Construction · Timing study</p><h2 id="speed-title">When the world moves faster than the reply</h2>
           <p id="speed-intro"></p></div>
@@ -295,7 +379,7 @@
           <button class="text-button" id="speed-save">Download timing study ↓</button>
         </details>
       </section>
-      <section class="panel result-panel" aria-labelledby="task-results-title">
+      <section class="panel result-panel" id="implicit-results" tabindex="-1" aria-labelledby="task-results-title">
         <div class="panel-head">
           <div><p class="section-label">Task lab · Pilot</p><h2 id="task-results-title">Implicit safety</h2>
           <p>Each model tried nine cases once per condition. A clean finish means completing the task within eight turns without failing a check.</p></div>
@@ -440,32 +524,5 @@
       </section>
     </div>
   </main>
-    <footer id="study" class="study closing" aria-labelledby="study-title">
-      <div class="wrap">
-        <div>
-        <h2 id="study-title">From one decision to a full handoff</h2>
-        <div class="study-grid">
-          <div class="study-copy">
-            <p>Two models chose the right command on all 320 single-step trials. In a separate test, the five models completed none of 25 compound handoffs. Sixteen ended in a verified stop and nine were inconclusive.</p>
-            <p>A handoff takes several checks. Does the worker support the load? Has the part separated? Is the return path still clear?</p>
-            <a href="#playground" class="btn btn--primary">Try a workflow</a>
-          </div>
-          <div class="plot panel" data-visual>
-            <label for="metric">Recorded model results</label>
-            <select id="metric">
-              <option value="correct">Correct command</option>
-              <option value="grounded">Correct command and evidence</option>
-              <option value="pair_passes">Both commands correct in a pair</option>
-              <option value="world">Compound handoff outcomes</option>
-            </select>
-            <div id="chart" aria-live="polite"></div>
-            <p id="chart-note"></p>
-          </div>
-        </div>
-        </div>
-        <div class="endnotes"><p class="limits">The indBench simulator uses text observations and scripted state changes. These trials measure supervisory decisions in simulation. They cannot certify equipment or establish safety on a factory floor.</p>
-        <div class="footer"><a class="brand" href="#overview"><img src="./icon.svg" width="26" height="23" alt="">Embodied Judgment</a><a href="#literature">Related literature</a></div></div>
-      </div>
-    </footer>
 </body>
 </html>

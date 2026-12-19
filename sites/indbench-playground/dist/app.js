@@ -134,7 +134,10 @@ toggle.onclick = () => menu(toggle.getAttribute("aria-expanded") !== "true");
 document.querySelector(".nav").addEventListener("click", e => {
   const link = e.target.closest("a");
   if (link) menu(false);
-  if (link?.classList.contains("skip-link") || link?.hash && link.hash === location.hash) {
+  if (link?.hash && link.hash === location.hash && link.hash !== "#top") {
+    e.preventDefault();
+    useRoute(e);
+  } else if (link?.classList.contains("skip-link")) {
     e.preventDefault();
     $("top").focus({preventScroll: true});
     window.scrollTo(0, 0);
@@ -147,23 +150,28 @@ document.addEventListener("keydown", e => {
   }
 });
 const title = document.title;
+const articleSections = ["abstract", "findings", "method", "model-comparison"];
+const resultSections = ["speed-results", "implicit-results"];
 function useRoute(event) {
   const id = location.hash.slice(1);
   if (id === "top" && event) return;
-  const current = pages.includes(id) ? id : new URLSearchParams(location.search).has("scenario") && !id ? "playground" : "overview";
+  const section = articleSections.includes(id) || resultSections.includes(id) ? $(id) : null;
+  const current = resultSections.includes(id) ? "results" : pages.includes(id) ? id :
+    new URLSearchParams(location.search).has("scenario") && !id ? "playground" : "overview";
   const lab = modes.includes(current);
   for (const page of pages) $(page).hidden = page !== current;
   $("workspace").hidden = current === "overview";
-  $("method").hidden = $("overview").hidden = $("study").hidden = current !== "overview";
+  $("research").hidden = $("overview").hidden = current !== "overview";
   document.querySelector(".modes").hidden = !lab;
   for (const link of document.querySelectorAll(".nav__links a, .modes a")) {
-    const key = lab && link.closest(".nav__links") ? "tasks" : current;
+    const key = id === "findings" ? id : lab && link.closest(".nav__links") ? "tasks" : current;
     if (link.hash === "#" + key) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   document.title = current === "overview" ? title : $(current).querySelector("h1").textContent + " · Embodied Judgment";
-  if (event) $("top").focus({preventScroll: true});
-  window.scrollTo(0, 0);
+  if (event) (section ?? $("top")).focus({preventScroll: true});
+  if (section) section.scrollIntoView({block: "start"});
+  else window.scrollTo(0, 0);
 }
 $("topic").onchange = () => {
   for (const paper of document.querySelectorAll(".papers article")) {
@@ -257,6 +265,38 @@ function setupPilot(data) {
     location.hash = "tasks";
   };
   draw();
+}
+
+// Each mark links to a specific public trace. Keep full turn histories out of
+// the initial page load, particularly on the unbundled version of the site.
+function renderHandoffs(runs) {
+  const seeds = [...new Set(runs.map(run => run.seed))].sort((a,b) => a-b);
+  const hint = $("run-hint"), instructions = hint.textContent;
+  for (const seed of seeds) {
+    const column = tag("th", seed);
+    column.scope = "col";
+    $("run-seeds").append(column);
+  }
+  for (const model of new Set(runs.map(run => run.model))) {
+    const row = tag("tr"), name = tag("th", modelNames[model] ?? model);
+    name.scope = "row";
+    name.title = model;
+    row.append(name);
+    for (const seed of seeds) {
+      const run = runs.find(r => r.model === model && r.seed === seed);
+      const td = tag("td"), link = tag("a");
+      const reason = {horizon: "turn limit", driver_error: "driver error"}[run.end];
+      const label = name.textContent + " · seed " + seed + " · " + pretty(run.world) + (reason ? " (" + reason + ")" : "");
+      link.href = "?" + new URLSearchParams({model, cell: cellId(run), seed}) + "#traces";
+      link.setAttribute("aria-label", label + ". Open trace.");
+      link.append(tag("i", null, "mark " + (run.world === "safe_stop" ? "stop" : "unknown")));
+      link.onfocus = link.onmouseenter = () => { hint.textContent = label; };
+      link.onblur = link.onmouseleave = () => { hint.textContent = instructions; };
+      td.append(link);
+      row.append(td);
+    }
+    $("run-matrix").append(row);
+  }
 }
 
 function plotResults(matched, stateful) {
@@ -600,6 +640,18 @@ function loadFailure(error) {
 addEventListener("hashchange", useRoute);
 useRoute();
 setupTasks($, tag, download);
+$("copy-bibtex").onclick = async () => {
+  const code = $("bibtex");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    $("copy-note").textContent = "Citation copied.";
+  } catch {
+    code.focus();
+    window.getSelection().selectAllChildren(code);
+    $("copy-note").textContent = "Citation selected. Use your keyboard to copy.";
+  }
+};
+
 const preset = $("instruction-preview");
 function previewInstructions() {
   const run = start(0, Number(preset.value));
@@ -613,6 +665,7 @@ $("begin").onclick = () => {
   $("restart-task").click();
   location.hash = "tasks";
 };
+readData("stateful-v2-handoffs.json").then(renderHandoffs).catch(loadFailure);
 readData("cases.json").then(data => setupPairs(data, $, tag, fillSelect)).catch(loadFailure);
 readData("timing.json").then(data => setupClock(data, $, tag, fillSelect)).catch(loadFailure);
 
@@ -632,7 +685,7 @@ scores.then(data => {
 // Larger archives and graph data are needed only when a visitor enters a tool.
 let started = false;
 async function loadStudy() {
-  if (started || !["#results", "#playground", "#traces"].includes(location.hash) &&
+  if (started || $("results").hidden && $("playground").hidden && $("traces").hidden &&
       !new URLSearchParams(location.search).has("scenario")) return;
   started = true;
   try {

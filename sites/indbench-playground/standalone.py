@@ -21,7 +21,7 @@ def build(target):
         style = style.replace("./" + path, "data:font/woff2;base64," + encoded((ROOT / path).read_bytes()))
         style += "\n/* " + (ROOT / f"assets/fonts/{font}-LICENSE.txt").read_text() + " */\n"
     page = "\n".join(line for line in page.splitlines() if 'rel="preload"' not in line and
-                     'type="module" src=' not in line and 'property="og:image"' not in line)
+                     'type="module" src=' not in line)
     page = page.replace('<link rel="stylesheet" href="./styles.css">', "<style>" + style + "</style>")
     motion = (ROOT / "assets/motion/motion.css").read_text()
     page = page.replace('<link rel="stylesheet" href="./assets/motion/motion.css">', "<style>" + motion + "</style>")
@@ -35,7 +35,8 @@ def build(target):
     for name in ["tasks.js", "labs.js", "speed.js"]:
         app = app.replace("./" + name, module(name))
     files = {}
-    for name in ["cases", "data", "timing", "matched-v03", "stateful-v2", "stateful-v2-public-traces", "task-lab-v1", "speed-v1"]:
+    for name in ["cases", "data", "timing", "matched-v03", "stateful-v2", "stateful-v2-public-traces",
+                 "stateful-v2-handoffs", "task-lab-v1", "speed-v1"]:
         files[name + ".json"] = encoded(gzip.compress((ROOT / (name + ".json")).read_bytes(), mtime=0))
     for family, meta in json.loads((ROOT / "data.json").read_text())["workflows"].items():
         for variant in meta["variants"]:

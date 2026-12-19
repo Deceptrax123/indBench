@@ -109,6 +109,8 @@ Open `sites/indbench-playground/embodied-judgment.html` directly. For hosting, s
 
 | Route | What to try |
 | --- | --- |
+| `#overview`, `#findings` | Read the preliminary findings and open an individual handoff trace by model and scenario seed in Figure 1. |
+| `#model-comparison`, `#implicit-results`, `#speed-results` | Jump to the evidence, paired prompt or construction speed comparison. |
 | `#tasks` | Run a packing, handoff, warehouse or construction job with full, partial, implicit or time-pressured instructions. Compare completion and violations in session history. Copy only the generated turn prompt to an external model and paste its JSON action back. |
 | `#pairs` | Choose a command and event for both cases in each of 32 pairs. Export responses as JSONL for `python3 benchmark.py score`. The page counts attempted pairs. The CLI counts omitted cases as missing. |
 | `#playground` | Explore the 66 workflow scenarios and five earlier tote fixtures. Change commands and export the resulting trace. |

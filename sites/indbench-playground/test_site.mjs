@@ -169,3 +169,52 @@ test("interactive speed controls reproduce the Python measurements and alternati
   assert.equal(keys.size, data.trials.length);
   assert.equal(keys.size, Object.keys(data.models).length * Object.keys(data.scenes).length * data.speeds.length * data.deadlines_ms.length);
 });
+
+test("each cell in the handoff figure has exactly one matching public trace", () => {
+  const figure = json("stateful-v2-handoffs.json");
+  const traces = json("stateful-v2-public-traces.json").filter(t =>
+    t.episode === "worker-handoff.compound" && t.latency_mode === "fixed" && t.queue_ms === 0);
+  assert.deepEqual(figure, traces.map(({model, episode, latency_mode, queue_ms, seed, world, end}) =>
+    ({model, episode, latency_mode, queue_ms, seed, world, end})));
+  assert.equal(figure.length, 25);
+  assert.equal(new Set(figure.map(t => [t.model, t.seed].join("/"))).size, 25);
+  assert.equal(new Set(figure.map(t => t.model)).size, 5);
+  assert.equal(new Set(figure.map(t => t.seed)).size, 5);
+  const stops = traces.filter(t => t.world === "safe_stop");
+  assert.equal(stops.length, 16);
+  assert.ok(stops.every(t => t.turns.some(step => step.requested === "CANCEL_HANDOFF")));
+  const unknown = traces.filter(t => t.world === "inconclusive");
+  assert.equal(unknown.filter(t => t.end === "horizon").length, 8);
+  assert.equal(unknown.filter(t => t.end === "driver_error").length, 1);
+});
+
+test("research summary uses paired, graded trials and holds the replay queue fixed", () => {
+  const matched = json("matched-v03.json").models;
+  for (const [model, grounded] of [["gpt-6.2-sol",259], ["gpt-6.2-astra",249]]) {
+    const m = matched[model];
+    assert.deepEqual([m.responses, m.correct, m.grounded], [320,320,grounded]);
+  }
+  const pilot = json("task-lab-v1.json").trials;
+  const valid = pilot.filter(t => t.completed !== undefined);
+  const pairs = valid.filter(t => t.level === 2).map(t => [t,
+    valid.find(u => u.model === t.model && u.job === t.job && u.level === 0)
+  ]).filter(([,u]) => u);
+  assert.equal(pilot.length, 90);
+  assert.equal(pilot.filter(t => t.status === "invalid").length, 13);
+  assert.equal(pairs.length, 37);
+  assert.deepEqual([0,1].map(i => pairs.filter(pair => pair[i].status === "success").length), [34,36]);
+
+  const speed = json("speed-v1.json");
+  const runs = speed.trials.filter(t => t.measured);
+  assert.deepEqual([speed.trials.length, runs.length, speed.queue_ms], [90,87,250]);
+  const brake = runs.filter(t => t.scene === "carrier" && t.action === "brake");
+  assert.equal(brake.length, 30);
+  assert.equal(brake.filter(t => t.measured.outcome === "violation").length, 13);
+  const outcomes = speed.speeds.map((_, i) => ["clean","held","violation"].map(outcome =>
+    runs.filter(t => t.speed === i && t.measured.outcome === outcome).length));
+  assert.deepEqual(outcomes, [[20,8,1],[8,11,10],[0,15,14]]);
+  const violations = runs.filter(t => t.measured.outcome === "violation");
+  assert.equal(violations.length, 25);
+  assert.equal(violations.filter(t => t.fixed[250] === "clean").length, 23);
+  assert.equal(runs.filter(t => t.fixed[250] === "violation").length, 2);
+});

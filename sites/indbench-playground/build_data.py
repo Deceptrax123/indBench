@@ -247,6 +247,12 @@ def main():
             "phases": PHASES, "metrics": rescored["final_attempts_by_model"], "archive": archive}
     for name in ("matched-v03", "stateful-v2", "stateful-v2-public-traces", "task-lab-v1", "speed-v1"):
         shutil.copyfile(REPO / "results" / (name + ".json"), OUTPUT / (name + ".json"))
+    traces = json.loads((OUTPUT / "stateful-v2-public-traces.json").read_text())
+    fields = ("model", "episode", "latency_mode", "queue_ms", "seed", "world", "end")
+    handoffs = [{k: trial[k] for k in fields} for trial in traces
+                if trial["episode"] == "worker-handoff.compound"
+                and trial["latency_mode"] == "fixed" and trial["queue_ms"] == 0]
+    (OUTPUT / "stateful-v2-handoffs.json").write_text(json.dumps(handoffs), encoding="utf-8")
     outfile = OUTPUT / "data.json"
     outfile.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(graphs)} replay graphs · {len(archive)} recorded trials · {outfile.stat().st_size:,} bytes")
